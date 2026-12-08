@@ -276,8 +276,10 @@ function showReport(data) {
   const meta = $('report-meta')
   meta.innerHTML = ''
   const waiting = data.status === 'waiting_approval'
-  const badge = el('span', 'badge' + (data.status === 'ok' ? ' ok' : ''),
-    waiting ? '待审批' : (data.status === 'ok' ? '已完成' : data.status))
+  const round = (data.approval && data.approval.round) || 1
+  let badgeText = waiting ? '待审批' : (data.status === 'ok' ? '已完成' : data.status)
+  if (waiting && round > 1) badgeText = '待审批（第 ' + round + ' 轮）'
+  const badge = el('span', 'badge' + (data.status === 'ok' ? ' ok' : ''), badgeText)
   meta.appendChild(badge)
   meta.appendChild(el('span', 'hint',
     '  数据事实 ' + (data.facts_count || 0) + ' 条 · 引用条文 ' +
