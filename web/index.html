@@ -65,6 +65,8 @@
   .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #fff8ec; color: #8a5a00; }
   .badge.ok { background: #e8f6ee; color: #1d7a4a; }
   .row-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+  .row-actions button { white-space: nowrap; }
+  button:disabled { opacity: .6; cursor: not-allowed; }
 </style>
 </head>
 <body>
@@ -317,6 +319,9 @@ async function generateReport() {
   $('gen-report').disabled = true
   $('report-draft').textContent = '生成中（四个 Agent 依次执行，约 10-20 秒）…'
   $('report-draft').style.display = 'block'
+  $('report-approve').style.display = 'none'
+  $('report-retry').style.display = 'none'
+  $('report-issues').style.display = 'none'
   try {
     const resp = await fetch(API + '/api/report', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -336,11 +341,21 @@ async function generateReport() {
 async function decide(approved) {
   if (!threadId) return
   const comment = $('report-comment').value.trim()
+  $('report-err').style.display = 'none'
   if (!approved && !comment) {
-    $('report-err').textContent = '打回时请填写意见'
+    $('report-err').textContent = '打回时请填写意见（报告会按意见重写）'
     $('report-err').style.display = 'block'
     return
   }
+  // 打回后要重新跑一遍报告 Agent（约 5-15 秒），必须有明确的过程反馈，
+  // 否则用户会以为"点了没反应"而重复点击
+  const rejectBtn = $('reject')
+  const approveBtn = $('approve')
+  const oldReject = rejectBtn.textContent
+  const oldApprove = approveBtn.textContent
+  rejectBtn.disabled = true
+  approveBtn.disabled = true
+  if (approved) { approveBtn.textContent = '校验中…' } else { rejectBtn.textContent = '重写中…' }
   try {
     const resp = await fetch(API + '/api/report/approve', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -353,6 +368,11 @@ async function decide(approved) {
   } catch (err) {
     $('report-err').textContent = err.message || '审批失败'
     $('report-err').style.display = 'block'
+  } finally {
+    rejectBtn.disabled = false
+    approveBtn.disabled = false
+    rejectBtn.textContent = oldReject
+    approveBtn.textContent = oldApprove
   }
 }
 
