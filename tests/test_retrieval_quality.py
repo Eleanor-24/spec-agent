@@ -77,6 +77,16 @@ def test_collect_issues_ignores_list_markers() -> None:
     assert nodes.collect_issues(answer, set()) == []
 
 
+def test_collect_issues_ignores_bold_list_markers() -> None:
+    """模型常把序号写成 `**1. xxx**`，不能当成编造数字。"""
+    answer = "**1. 《大体积混凝土施工标准》：25℃**\n**2. 《水工混凝土施工规范》：20℃**"
+    assert nodes.collect_issues(answer, {"25", "20"}) == []
+
+
+def test_collect_issues_still_flags_real_numbers() -> None:
+    assert nodes.collect_issues("应控制在 99℃ 以内", {"20"})
+
+
 def test_collect_issues_passes_when_all_numbers_sourced() -> None:
     answer = "里表温差不应大于 20℃，依据 3.2.1 条。"
     assert nodes.collect_issues(answer, {"20", "3.2.1"}) == []

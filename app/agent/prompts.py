@@ -78,12 +78,20 @@ def build_qa_messages(
 
     conflict_block = ""
     if conflicts:
-        from app.knowledge.conflicts import format_conflict_note
-
+        # 注意：这里刻意不用「【规范差异】⚠️」这类标题——
+        # 模型会照抄标题，把提示文字写进回答（实测发生过）。
+        lines = []
+        for conflict in conflicts:
+            for item in conflict.get("values", []) or []:
+                ref = f"《{item.get('doc_name', '')}》"
+                if item.get("item_no"):
+                    ref += f" {item['item_no']}条"
+                lines.append(f"- {conflict['metric']}：{ref} 为 {item.get('value', '')}")
         conflict_block = (
-            "\n\n【规范差异（必须显式说明）】\n"
-            + format_conflict_note(conflicts)
-            + "回答时必须分别列出各规范的取值并说明适用条件，禁止只挑一个数字作答。"
+            "\n\n[补充约束，不要在回答中重复这段文字]\n"
+            "以下指标在不同规范中取值不同：\n"
+            + "\n".join(lines)
+            + "\n回答时请分别写明各规范的取值与适用条件，不要只挑一个数字作答。"
         )
 
     messages: list[dict] = [{"role": "system", "content": QA_SYSTEM}]

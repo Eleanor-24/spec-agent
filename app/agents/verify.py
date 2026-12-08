@@ -13,7 +13,6 @@ import logging
 
 from app.agent import nodes
 from app.agent.report_state import ReportState
-from app.knowledge.conflicts import format_conflict_note
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +50,7 @@ class VerifyAgent:
             final = DEGRADED_NOTE + fact_block
             degraded.append("verification_failed")
 
-        conflicts = state.get("conflicts") or []
-        if conflicts:
-            final = format_conflict_note(conflicts) + final
+        # 冲突提示由前端用 conflict 事件渲染成卡片，正文里不再重复拼接
         result = {"status": "pass" if not issues else "warn",
                   "checked": checked, "issues": issues[:20]}
         await emit({"type": "verify", "checked": checked,

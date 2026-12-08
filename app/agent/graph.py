@@ -284,13 +284,9 @@ def build_graph(deps: Deps):
             action = "replaced"
             degraded = [*degraded, "verification_failed"]
 
-        # 跨规范冲突提示：确定性拼接，不依赖模型是否照做
-        conflicts = state.get("conflicts") or []
+        # 冲突提示不再拼进正文：前端用 conflict 事件渲染成卡片，
+        # 拼进正文会出现"卡片 + 正文"重复展示两份。
         final = base
-        if conflicts:
-            from app.knowledge.conflicts import format_conflict_note
-
-            final = format_conflict_note(conflicts) + base
 
         if settings.strict_output_validation:
             await _emit_text(deps, final)

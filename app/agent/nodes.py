@@ -29,6 +29,19 @@ _DATA_RE = re.compile(
 )
 _EXCLUDE_RE = re.compile(r"限值|标准|规定|要求|规范|条文|依据|什么是")
 
+# 「要出报告」的强信号：报告需要多 Agent 协作 + 人工审批，不该走单 Agent 管道
+_REPORT_RE = re.compile(r"月报|日报|周报|质量报告|生成.{0,6}报告|编写.{0,6}报告|起草.{0,6}报告")
+
+
+def looks_like_report(question: str) -> bool:
+    """判断是不是"生成报告"类请求。
+
+    为什么要单独判：报告链路是多 Agent + 人工审批，和单 Agent 的问答链完全不同。
+    如果不在入口分流，模型会拿规范条文硬答一份"没有实测数据的月报"——
+    用户看到的是"答非所问"，而且完全没用到报告能力。
+    """
+    return bool(_REPORT_RE.search(question or ""))
+
 
 def looks_like_data(question: str) -> bool:
     """规则判定：这个问题是不是在问「本工程的实际数据」。
@@ -125,10 +138,18 @@ def number_pool(
 
 
 def _is_list_marker(text: str, start: int, end: int) -> bool:
-    """豁免列表序号（"1." "2、"）和条文号前缀，它们不是业务数字。"""
+    """豁免列表序号（"1." "2、" "**3.**"），它们不是业务数字。
+
+    注意：模型经常把序号写成加粗形式（`**1. 《规范》**`），
+    如果只判断"行首是否为空"就会把它们当成编造数字——
+    这是实测踩到的误杀，一行正确定位就能避免整段被降级。
+    """
     after = text[end : end + 2]
-    before_line_start = text[:start].rsplit("\n", 1)[-1]
-    return (not before_line_start.strip()) and bool(re.match(r"^\s*[.、)）]", after))
+    if not re.match(r"^\s*[.、)）]", after):
+        return False
+    line_prefix = text[:start].rsplit("\n", 1)[-1]
+    # 允许行首只有 markdown 修饰符：空格、*、#、-、>
+    return re.fullmatch(r"[\s*#>\-]*", line_prefix) is not None
 
 
 def collect_issues(answer: str, pool: set[str]) -> list[dict]:

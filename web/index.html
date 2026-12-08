@@ -168,14 +168,18 @@ async function streamSSE(url, body, onEvent, signal) {
 }
 
 /* ---------- Tab ---------- */
-document.querySelectorAll('.tab').forEach((tab) => {
-  tab.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'))
-    document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'))
-    tab.classList.add('active')
-    $('panel-' + tab.dataset.tab).classList.add('active')
-    if (tab.dataset.tab === 'stats') loadStats()
+function activateTab(name) {
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.tab === name)
   })
+  document.querySelectorAll('.panel').forEach((p) => {
+    p.classList.toggle('active', p.id === 'panel-' + name)
+  })
+  if (name === 'stats') loadStats()
+}
+
+document.querySelectorAll('.tab').forEach((tab) => {
+  tab.addEventListener('click', () => activateTab(tab.dataset.tab))
 })
 
 /* ---------- 对话 ---------- */
@@ -245,6 +249,12 @@ async function send() {
           box.appendChild(row)
         })
         conflictBox.appendChild(box)
+      } else if (evt.type === 'redirect') {
+        // 报告类请求不进单 Agent 管道：后端在入口分流，前端切到月报页并预填
+        answerText = ''
+        answer.textContent = '「' + (evt.reason || '该请求已转到月报页') + '」'
+        $('report-q').value = evt.question || text
+        setTimeout(() => activateTab('report'), 400)
       } else if (evt.type === 'citation') {
         citeBox.textContent = '引用条文：' + (evt.items || []).map(
           (c) => '《' + c.doc_name + '》' + (c.item_no || c.section_path)).join('；')

@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.graph import Deps, build_graph
+from app.agent import nodes
 from app.obs import metrics
 from app.obs.logging import get_trace_id, set_trace_id
 
@@ -92,6 +93,27 @@ async def chat(body: ChatRequest, request: Request):
     ][-6:]
 
     trace_id = set_trace_id()
+
+    # 报告类请求不在单 Agent 管道里答：它要的是多 Agent 协作 + 人工审批。
+    # 这里直接回一个 redirect 事件，让前端切到「月报」页，避免拿规范条文硬凑一份月报。
+    if nodes.looks_like_report(question):
+        async def redirect_stream():
+            yield sse({"type": "session", "trace_id": trace_id,
+                       "version": settings.app_version})
+            yield sse({
+                "type": "redirect",
+                "target": "report",
+                "question": question,
+                "reason": "月报需要多 Agent 协作与人工审批，已为你切到「月报」页",
+            })
+            yield sse({"type": "done", "status": "redirected",
+                       "trace_id": trace_id, "verify": {}})
+            metrics.REQUESTS.labels(task_type="report_redirect", status="ok").inc()
+
+        return StreamingResponse(redirect_stream(),
+                                 media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache",
+                                          "X-Accel-Buffering": "no"})
 
     async def event_stream():
         queue: asyncio.Queue = asyncio.Queue(maxsize=128)
