@@ -24,3 +24,7 @@ qa*.json
 .idea/
 .vscode/
 .DS_Store
+
+# 本地调试产物
+r_out.json
+srv.*.log
