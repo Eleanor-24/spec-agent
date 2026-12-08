@@ -8,7 +8,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
          background: #f5f7fa; color: #1f2430; }
-  .app { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  .app { max-width: 900px; margin: 0 auto; padding: 24px 16px 48px; }
   header h1 { font-size: 20px; margin: 0 0 4px; }
   header p { margin: 0 0 16px; color: #6b7280; font-size: 13px; }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid #e5e7eb; margin-bottom: 16px; }
@@ -17,14 +17,15 @@
   .tab.active { color: #185fa5; border-bottom-color: #185fa5; font-weight: 500; }
   .panel { display: none; }
   .panel.active { display: block; }
-  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-  .msgs { min-height: 220px; max-height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; }
+  .msgs { min-height: 320px; max-height: 560px; overflow-y: auto; display: flex;
+          flex-direction: column; gap: 14px; padding-right: 4px; }
   .msg { display: flex; gap: 10px; }
   .msg.user { flex-direction: row-reverse; }
   .avatar { flex: 0 0 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
             font-size: 12px; background: #eef2f7; color: #4b5563; }
   .msg.assistant .avatar { background: #e6f1fb; color: #185fa5; }
-  .bubble { max-width: 78%; background: #f3f5f8; border-radius: 10px; padding: 10px 12px;
+  .bubble { max-width: 82%; background: #f3f5f8; border-radius: 10px; padding: 10px 12px;
             font-size: 13px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; }
   .msg.user .bubble { background: #e6f1fb; }
   .composer { display: flex; gap: 8px; margin-top: 12px; }
@@ -34,9 +35,14 @@
   .composer textarea { flex: 1; }
   button.primary { background: #185fa5; border: 1px solid #185fa5; color: #fff; border-radius: 8px;
                    padding: 8px 18px; font: inherit; font-size: 13px; cursor: pointer; }
-  button.primary:disabled { opacity: .5; cursor: not-allowed; }
   button.ghost { background: #fff; border: 1px solid #d1d5db; color: #374151; border-radius: 8px;
                  padding: 8px 16px; font: inherit; font-size: 13px; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .row-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+  .row-actions button { white-space: nowrap; }
+  .hint { color: #9ca3af; font-size: 12px; }
+  .err { color: #a32d2d; background: #fcebeb; border-radius: 8px; padding: 8px 10px;
+         font-size: 12px; margin-top: 8px; }
   .conflict { border: 1px solid #f0c274; background: #fff8ec; border-radius: 8px;
               padding: 10px 12px; font-size: 12px; margin-bottom: 8px; }
   .conflict b { color: #8a5a00; }
@@ -49,6 +55,16 @@
   .tool.done .dot { background: #1d9e75; }
   .tool .args { color: #6b7280; font-size: 11px; margin-top: 4px; display: block; }
   .cite { font-size: 12px; color: #185fa5; margin-top: 8px; }
+  /* 报告卡片：在对话流里就地渲染，不切页 */
+  .report-card { border: 1px solid #cfe0f3; background: #fbfdff; border-radius: 10px;
+                 padding: 12px 14px; font-size: 13px; }
+  .rc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #fff8ec; color: #8a5a00; }
+  .badge.ok { background: #e8f6ee; color: #1d7a4a; }
+  .badge.muted { background: #eef2f7; color: #4b5563; }
+  .draft { white-space: pre-wrap; font-size: 12.5px; line-height: 1.8; background: #fff;
+           border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px;
+           max-height: 300px; overflow-y: auto; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
   .metric { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; background: #fafbfc; }
   .metric .v { font-size: 20px; font-weight: 600; color: #185fa5; }
@@ -58,68 +74,39 @@
   .bar .tk { flex: 1; height: 8px; background: #eef2f7; border-radius: 99px; overflow: hidden; }
   .bar .fl { display: block; height: 100%; background: #378add; border-radius: 99px; }
   .bar .vl { flex: 0 0 60px; text-align: right; color: #6b7280; }
-  .draft { white-space: pre-wrap; font-size: 13px; line-height: 1.8; background: #fafbfc;
-           border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; max-height: 380px; overflow-y: auto; }
-  .hint { color: #9ca3af; font-size: 12px; }
-  .err { color: #a32d2d; background: #fcebeb; border-radius: 8px; padding: 8px 10px; font-size: 12px; margin-top: 8px; }
-  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #fff8ec; color: #8a5a00; }
-  .badge.ok { background: #e8f6ee; color: #1d7a4a; }
-  .row-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
-  .row-actions button { white-space: nowrap; }
-  button:disabled { opacity: .6; cursor: not-allowed; }
 </style>
 </head>
 <body>
 <div class="app">
   <header>
     <h1>spec-agent</h1>
-    <p>工程规范条文问答 · 数字溯源 · 跨规范冲突提示 · 多 Agent 月报</p>
+    <p>工程规范条文问答 · 数字溯源 · 跨规范冲突提示 · 多 Agent 月报（一个输入框，自动分发）</p>
   </header>
 
   <div class="tabs">
     <button class="tab active" data-tab="chat">对话</button>
-    <button class="tab" data-tab="report">月报</button>
     <button class="tab" data-tab="stats">用量</button>
   </div>
 
-  <!-- 对话 -->
+  <!-- 统一入口：问答与月报都在同一个对话流里，按意图渲染不同卡片 -->
   <section class="panel active" id="panel-chat">
     <div class="card">
-      <div class="msgs" id="msgs"></div>
+      <div class="msgs" id="msgs">
+        <div class="hint" id="empty-tip">
+          试试：<br />
+          · 里表温差限值是多少（触发跨规范冲突提示）<br />
+          · 3号坝段最近浇筑了多少方（触发工具调用）<br />
+          · 生成2026年11月3号坝段混凝土质量月报（触发多 Agent + 人工审批）
+        </div>
+      </div>
       <div class="composer">
-        <textarea id="q" rows="2" placeholder="例如：里表温差限值是多少 / 3号坝段最近浇筑了多少方（Enter 发送）"></textarea>
+        <textarea id="q" rows="2" placeholder="输入问题，Enter 发送（Shift+Enter 换行）"></textarea>
         <button class="primary" id="send">发送</button>
       </div>
       <div class="err" id="chat-err" style="display:none"></div>
     </div>
   </section>
 
-  <!-- 月报 -->
-  <section class="panel" id="panel-report">
-    <div class="card">
-      <p class="hint">四个 Agent 协作：检索依据 → 查询数据 → 起草 → 人工审批 → 校验</p>
-      <textarea id="report-q" rows="2">生成2026年11月3号坝段混凝土质量月报</textarea>
-      <div class="row-actions">
-        <button class="primary" id="gen-report">生成月报</button>
-      </div>
-      <div id="report-meta" style="margin-top:12px"></div>
-      <div id="report-issues" class="conflict" style="display:none"></div>
-      <div id="report-draft" class="draft" style="display:none"></div>
-      <div id="report-approve" style="display:none; margin-top:12px">
-        <textarea id="report-comment" rows="2" placeholder="审批意见（打回时必填）"></textarea>
-        <div class="row-actions">
-          <button class="ghost" id="reject">打回重写</button>
-          <button class="primary" id="approve">通过并校验</button>
-        </div>
-      </div>
-      <div class="row-actions" id="report-retry" style="display:none">
-        <button class="ghost" id="restart-report">重新生成</button>
-      </div>
-      <div class="err" id="report-err" style="display:none"></div>
-    </div>
-  </section>
-
-  <!-- 用量 -->
   <section class="panel" id="panel-stats">
     <div class="card">
       <div class="cards" id="stat-cards"></div>
@@ -141,13 +128,21 @@ const el = (tag, cls, text) => {
   return node
 }
 
-/* ---------- 通用：SSE 读取 ---------- */
+/* ---------- Tab ---------- */
+function activateTab(name) {
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name))
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + name))
+  if (name === 'stats') loadStats()
+}
+document.querySelectorAll('.tab').forEach((tab) => {
+  tab.addEventListener('click', () => activateTab(tab.dataset.tab))
+})
+
+/* ---------- 通用：SSE ---------- */
 async function streamSSE(url, body, onEvent, signal) {
   const resp = await fetch(API + url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), signal
   })
   if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status)
   const reader = resp.body.getReader()
@@ -167,70 +162,83 @@ async function streamSSE(url, body, onEvent, signal) {
   }
 }
 
-/* ---------- Tab ---------- */
-function activateTab(name) {
-  document.querySelectorAll('.tab').forEach((t) => {
-    t.classList.toggle('active', t.dataset.tab === name)
-  })
-  document.querySelectorAll('.panel').forEach((p) => {
-    p.classList.toggle('active', p.id === 'panel-' + name)
-  })
-  if (name === 'stats') loadStats()
-}
-
-document.querySelectorAll('.tab').forEach((tab) => {
-  tab.addEventListener('click', () => activateTab(tab.dataset.tab))
-})
-
-/* ---------- 对话 ---------- */
+/* ---------- 对话流 ---------- */
 const msgs = $('msgs')
 const history = []
+let busy = false
 
-function addMsg(role, text) {
-  const row = el('div', 'msg ' + role)
-  row.appendChild(el('div', 'avatar', role === 'user' ? '我' : 'AI'))
-  const bubble = el('div', 'bubble', text || '')
-  row.appendChild(bubble)
+function scrollBottom() { msgs.scrollTop = msgs.scrollHeight }
+
+function addUser(text) {
+  const row = el('div', 'msg user')
+  row.appendChild(el('div', 'avatar', '我'))
+  row.appendChild(el('div', 'bubble', text))
   msgs.appendChild(row)
-  msgs.scrollTop = msgs.scrollHeight
-  return bubble
+  scrollBottom()
 }
 
-let busy = false
+function addAssistant() {
+  const row = el('div', 'msg assistant')
+  row.appendChild(el('div', 'avatar', 'AI'))
+  const bubble = el('div', 'bubble')
+  const conflictBox = el('div', '')
+  const toolBox = el('div', '')
+  const answer = el('div', '')
+  const citeBox = el('div', 'cite')
+  const reportSlot = el('div', '')
+  bubble.appendChild(conflictBox)
+  bubble.appendChild(toolBox)
+  bubble.appendChild(answer)
+  bubble.appendChild(citeBox)
+  bubble.appendChild(reportSlot)
+  row.appendChild(bubble)
+  msgs.appendChild(row)
+  scrollBottom()
+  return { row, bubble, conflictBox, toolBox, answer, citeBox, reportSlot }
+}
+
+function renderConflicts(box, items) {
+  box.innerHTML = ''
+  if (!items || !items.length) return
+  const wrap = el('div', 'conflict')
+  wrap.appendChild(el('b', '', '规范差异提示'))
+  items.forEach((item) => {
+    const values = (item.values || []).map((v) =>
+      v.value + '《' + v.doc_name + '》' + (v.item_no ? ' ' + v.item_no + '条' : '')).join(' ／ ')
+    wrap.appendChild(el('div', 'row', '· ' + item.metric + '：' + values))
+  })
+  box.appendChild(wrap)
+}
+
 async function send() {
   const text = $('q').value.trim()
   if (!text || busy) return
   busy = true
   $('send').disabled = true
   $('chat-err').style.display = 'none'
+  const tip = $('empty-tip')
+  if (tip) tip.style.display = 'none'
   $('q').value = ''
-  addMsg('user', text)
+  addUser(text)
 
-  const bubble = addMsg('assistant', '')
-  const toolBox = el('div', '')
-  const conflictBox = el('div', '')
-  const citeBox = el('div', 'cite')
-  bubble.appendChild(conflictBox)
-  bubble.appendChild(toolBox)
-  const answer = el('div', '')
-  bubble.appendChild(answer)
-  bubble.appendChild(citeBox)
-
+  const slot = addAssistant()
   const tools = {}
   let answerText = ''
+  let redirected = false
+
   try {
     await streamSSE('/api/chat', {
       messages: history.concat([{ role: 'user', content: text }])
     }, (evt) => {
       if (evt.type === 'token') {
         answerText += evt.text || ''
-        answer.textContent = answerText
+        slot.answer.textContent = answerText
       } else if (evt.type === 'tool_call') {
         const node = el('div', 'tool')
         node.appendChild(el('span', 'dot'))
         node.appendChild(el('span', 'name', evt.tool))
         node.appendChild(el('span', 'args', JSON.stringify(evt.args || {})))
-        toolBox.appendChild(node)
+        slot.toolBox.appendChild(node)
         tools[evt.tool] = node
       } else if (evt.type === 'tool_result') {
         const node = tools[evt.tool]
@@ -239,38 +247,32 @@ async function send() {
           node.appendChild(el('span', 'args', '→ ' + (evt.summary || '')))
         }
       } else if (evt.type === 'conflict') {
-        conflictBox.innerHTML = ''
-        const box = el('div', 'conflict')
-        box.appendChild(el('div', '', ''))
-        box.firstChild.innerHTML = '<b>规范差异提示</b>'
-        ;(evt.items || []).forEach((item) => {
-          const values = (item.values || []).map((v) => v.value + '《' + v.doc_name + '》' + (v.item_no ? ' ' + v.item_no + '条' : '')).join(' ／ ')
-          const row = el('div', 'row', '· ' + item.metric + '：' + values)
-          box.appendChild(row)
-        })
-        conflictBox.appendChild(box)
-      } else if (evt.type === 'redirect') {
-        // 报告类请求不进单 Agent 管道：后端在入口分流，前端切到月报页并预填
-        answerText = ''
-        answer.textContent = '「' + (evt.reason || '该请求已转到月报页') + '」'
-        $('report-q').value = evt.question || text
-        setTimeout(() => activateTab('report'), 400)
+        renderConflicts(slot.conflictBox, evt.items)
       } else if (evt.type === 'citation') {
-        citeBox.textContent = '引用条文：' + (evt.items || []).map(
+        slot.citeBox.textContent = '引用条文：' + (evt.items || []).map(
           (c) => '《' + c.doc_name + '》' + (c.item_no || c.section_path)).join('；')
+      } else if (evt.type === 'redirect') {
+        // 报告类请求：同一个对话流里插入报告卡片，不切页
+        redirected = true
+        slot.answer.textContent = '这个请求需要多 Agent 协作 + 人工审批，正在生成报告…'
+        slot.citeBox.textContent = ''
+        mountReportCard(slot.reportSlot, evt.question || text)
       } else if (evt.type === 'error') {
         $('chat-err').textContent = evt.message || '服务异常'
         $('chat-err').style.display = 'block'
       }
-      msgs.scrollTop = msgs.scrollHeight
-    })
+      scrollBottom()
+    }, undefined)
   } catch (err) {
     $('chat-err').textContent = err.message || '请求失败'
     $('chat-err').style.display = 'block'
   } finally {
     busy = false
     $('send').disabled = false
-    if (answerText) history.push({ role: 'user', content: text }, { role: 'assistant', content: answerText })
+    if (answerText && !redirected) {
+      history.push({ role: 'user', content: text }, { role: 'assistant', content: answerText })
+    }
+    scrollBottom()
   }
 }
 $('send').addEventListener('click', send)
@@ -278,127 +280,138 @@ $('q').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
 })
 
-/* ---------- 月报 ---------- */
-let threadId = ''
+/* ---------- 报告卡片（内嵌在对话流里） ---------- */
+function mountReportCard(container, question) {
+  container.innerHTML = ''
+  const card = el('div', 'report-card')
+  const head = el('div', 'rc-head')
+  const badge = el('span', 'badge muted', '生成中')
+  const meta = el('span', 'hint', '四个 Agent 依次执行：检索依据 → 查询数据 → 起草 → 等待审批')
+  head.appendChild(badge)
+  head.appendChild(meta)
+  card.appendChild(head)
 
-function showReport(data) {
-  threadId = data.thread_id || threadId
-  const meta = $('report-meta')
-  meta.innerHTML = ''
-  const waiting = data.status === 'waiting_approval'
-  const round = (data.approval && data.approval.round) || 1
-  let badgeText = waiting ? '待审批' : (data.status === 'ok' ? '已完成' : data.status)
-  if (waiting && round > 1) badgeText = '待审批（第 ' + round + ' 轮）'
-  const badge = el('span', 'badge' + (data.status === 'ok' ? ' ok' : ''), badgeText)
-  meta.appendChild(badge)
-  meta.appendChild(el('span', 'hint',
-    '  数据事实 ' + (data.facts_count || 0) + ' 条 · 引用条文 ' +
-    ((data.citations || []).length) + ' 条 · 工具调用 ' + ((data.tool_calls || []).length) + ' 次'))
+  const conflictBox = el('div', '')
+  const issuesBox = el('div', '')
+  const draftBox = el('div', 'draft')
+  draftBox.style.display = 'none'
+  const approveBox = el('div', '')
+  approveBox.style.display = 'none'
+  const errBox = el('div', 'err')
+  errBox.style.display = 'none'
 
-  const draft = (data.approval && data.approval.draft) || data.draft || ''
-  const draftBox = $('report-draft')
-  draftBox.style.display = draft ? 'block' : 'none'
-  draftBox.textContent = draft
+  card.appendChild(conflictBox)
+  card.appendChild(issuesBox)
+  card.appendChild(draftBox)
+  card.appendChild(approveBox)
+  card.appendChild(errBox)
+  container.appendChild(card)
+  scrollBottom()
 
-  $('report-approve').style.display = waiting ? 'block' : 'none'
-  $('report-retry').style.display = waiting ? 'none' : 'block'
+  let threadId = ''
 
-  // 校验不通过时把"哪些数字没溯源"摆出来，否则用户只看到一坨降级事实
-  const issues = (data.verify && data.verify.issues) || []
-  const issuesBox = $('report-issues')
-  if (issues.length) {
-    issuesBox.style.display = 'block'
+  function paint(data) {
+    threadId = data.thread_id || threadId
+    const waiting = data.status === 'waiting_approval'
+    const round = (data.approval && data.approval.round) || 1
+    const done = data.status === 'ok'
+    badge.className = 'badge' + (done ? ' ok' : (waiting ? '' : ' muted'))
+    badge.textContent = waiting ? ('待审批' + (round > 1 ? '（第 ' + round + ' 轮）' : ''))
+      : (done ? '已完成' : (data.status || '处理中'))
+    meta.textContent = '数据事实 ' + (data.facts_count || 0) + ' 条 · 引用条文 ' +
+      ((data.citations || []).length) + ' 条 · 工具调用 ' + ((data.tool_calls || []).length) + ' 次' +
+      (data.verify && data.verify.status
+        ? ' · 校验：' + (data.verify.status === 'pass' ? '通过' : '存在未溯源数字') +
+          '（核对 ' + (data.verify.checked || 0) + ' 个数字）'
+        : '')
+
+    renderConflicts(conflictBox, data.conflicts)
+
+    const issues = (data.verify && data.verify.issues) || []
     issuesBox.innerHTML = ''
-    issuesBox.appendChild(el('b', '', '数字溯源未通过 ' + issues.length + ' 处：'))
-    issues.slice(0, 5).forEach((it) => {
-      issuesBox.appendChild(el('div', 'row', '· ' + it.number + ' —— ' + (it.context || '').slice(0, 60)))
-    })
-  } else {
-    issuesBox.style.display = 'none'
+    if (issues.length) {
+      issuesBox.className = 'conflict'
+      issuesBox.style.display = 'block'
+      issuesBox.appendChild(el('b', '', '数字溯源未通过 ' + issues.length + ' 处：'))
+      issues.slice(0, 5).forEach((it) => {
+        issuesBox.appendChild(el('div', 'row', '· ' + it.number + ' —— ' + (it.context || '').slice(0, 60)))
+      })
+    } else {
+      issuesBox.style.display = 'none'
+    }
+
+    const draft = (data.approval && data.approval.draft) || data.draft || ''
+    draftBox.style.display = draft ? 'block' : 'none'
+    draftBox.textContent = draft
+
+    approveBox.innerHTML = ''
+    if (waiting) {
+      approveBox.style.display = 'block'
+      const comment = el('textarea')
+      comment.rows = 2
+      comment.placeholder = '审批意见（打回时必填，报告会按意见重写）'
+      const actions = el('div', 'row-actions')
+      const reject = el('button', 'ghost', '打回重写')
+      const approve = el('button', 'primary', '通过并校验')
+      actions.appendChild(reject)
+      actions.appendChild(approve)
+      approveBox.appendChild(comment)
+      approveBox.appendChild(actions)
+
+      const decide = async (approved) => {
+        const text = comment.value.trim()
+        errBox.style.display = 'none'
+        if (!approved && !text) {
+          errBox.textContent = '打回时请填写意见'
+          errBox.style.display = 'block'
+          return
+        }
+        reject.disabled = true
+        approve.disabled = true
+        if (approved) approve.textContent = '校验中…'; else reject.textContent = '重写中…'
+        try {
+          const resp = await fetch(API + '/api/report/approve', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ thread_id: threadId, approved, comment: text })
+          })
+          const data = await resp.json()
+          if (!resp.ok) throw new Error(data.message || '审批失败')
+          paint(data)
+        } catch (err) {
+          errBox.textContent = err.message || '审批失败'
+          errBox.style.display = 'block'
+        } finally {
+          reject.disabled = false
+          approve.disabled = false
+          reject.textContent = '打回重写'
+          approve.textContent = '通过并校验'
+        }
+      }
+      reject.addEventListener('click', () => decide(false))
+      approve.addEventListener('click', () => decide(true))
+    } else {
+      approveBox.style.display = 'none'
+    }
+    scrollBottom()
   }
 
-  if (data.verify && data.verify.status) {
-    meta.appendChild(el('span', 'hint',
-      '　校验：' + (data.verify.status === 'pass' ? '通过' : '存在未溯源数字') +
-      '（核对 ' + (data.verify.checked || 0) + ' 个数字）'))
-  }
+  ;(async () => {
+    try {
+      const resp = await fetch(API + '/api/report', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question })
+      })
+      const data = await resp.json()
+      if (!resp.ok) throw new Error(data.message || '生成失败')
+      paint(data)
+    } catch (err) {
+      errBox.textContent = err.message || '生成失败'
+      errBox.style.display = 'block'
+      badge.className = 'badge muted'
+      badge.textContent = '生成失败'
+    }
+  })()
 }
-
-async function generateReport() {
-  const q = $('report-q').value.trim()
-  if (!q) return
-  $('report-err').style.display = 'none'
-  $('gen-report').disabled = true
-  $('report-draft').textContent = '生成中（四个 Agent 依次执行，约 10-20 秒）…'
-  $('report-draft').style.display = 'block'
-  $('report-approve').style.display = 'none'
-  $('report-retry').style.display = 'none'
-  $('report-issues').style.display = 'none'
-  try {
-    const resp = await fetch(API + '/api/report', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question: q })
-    })
-    const data = await resp.json()
-    if (!resp.ok) throw new Error(data.message || '生成失败')
-    showReport(data)
-  } catch (err) {
-    $('report-err').textContent = err.message || '生成失败'
-    $('report-err').style.display = 'block'
-  } finally {
-    $('gen-report').disabled = false
-  }
-}
-
-async function decide(approved) {
-  if (!threadId) return
-  const comment = $('report-comment').value.trim()
-  $('report-err').style.display = 'none'
-  if (!approved && !comment) {
-    $('report-err').textContent = '打回时请填写意见（报告会按意见重写）'
-    $('report-err').style.display = 'block'
-    return
-  }
-  // 打回后要重新跑一遍报告 Agent（约 5-15 秒），必须有明确的过程反馈，
-  // 否则用户会以为"点了没反应"而重复点击
-  const rejectBtn = $('reject')
-  const approveBtn = $('approve')
-  const oldReject = rejectBtn.textContent
-  const oldApprove = approveBtn.textContent
-  rejectBtn.disabled = true
-  approveBtn.disabled = true
-  if (approved) { approveBtn.textContent = '校验中…' } else { rejectBtn.textContent = '重写中…' }
-  try {
-    const resp = await fetch(API + '/api/report/approve', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ thread_id: threadId, approved, comment })
-    })
-    const data = await resp.json()
-    if (!resp.ok) throw new Error(data.message || '审批失败')
-    showReport(data)
-    $('report-comment').value = ''
-  } catch (err) {
-    $('report-err').textContent = err.message || '审批失败'
-    $('report-err').style.display = 'block'
-  } finally {
-    rejectBtn.disabled = false
-    approveBtn.disabled = false
-    rejectBtn.textContent = oldReject
-    approveBtn.textContent = oldApprove
-  }
-}
-
-$('gen-report').addEventListener('click', generateReport)
-$('approve').addEventListener('click', () => decide(true))
-$('reject').addEventListener('click', () => decide(false))
-$('restart-report').addEventListener('click', () => {
-  threadId = ''
-  $('report-draft').style.display = 'none'
-  $('report-meta').innerHTML = ''
-  $('report-issues').style.display = 'none'
-  $('report-retry').style.display = 'none'
-  generateReport()
-})
 
 /* ---------- 用量 ---------- */
 async function loadStats() {
