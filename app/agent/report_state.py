@@ -24,6 +24,7 @@ class ReportState(TypedDict, total=False):
     tool_text: str
     data_summary: str
     data_done: bool
+    tool_names: list[str]        # 调过哪些工具（审批恢复后仍要能展示）
 
     # 报告 Agent 产出
     draft: str

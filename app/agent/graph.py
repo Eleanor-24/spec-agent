@@ -268,7 +268,7 @@ def build_graph(deps: Deps):
 
         pool = nodes.number_pool(
             citations, state["question"], state.get("tool_facts"),
-            state.get("tool_text", ""),
+            state.get("tool_text", ""), state.get("conflicts"),
         )
         issues = nodes.collect_issues(answer, pool)
         checked = len(set(nodes.NUMBER_RE.findall(answer)))

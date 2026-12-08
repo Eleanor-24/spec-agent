@@ -28,9 +28,10 @@
             font-size: 13px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; }
   .msg.user .bubble { background: #e6f1fb; }
   .composer { display: flex; gap: 8px; margin-top: 12px; }
-  textarea { flex: 1; resize: vertical; border: 1px solid #d1d5db; border-radius: 8px;
-             padding: 10px 12px; font: inherit; font-size: 13px; outline: none; }
+  textarea { width: 100%; min-height: 64px; resize: vertical; border: 1px solid #d1d5db;
+             border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 13px; outline: none; }
   textarea:focus { border-color: #378add; }
+  .composer textarea { flex: 1; }
   button.primary { background: #185fa5; border: 1px solid #185fa5; color: #fff; border-radius: 8px;
                    padding: 8px 18px; font: inherit; font-size: 13px; cursor: pointer; }
   button.primary:disabled { opacity: .5; cursor: not-allowed; }
@@ -100,6 +101,7 @@
         <button class="primary" id="gen-report">生成月报</button>
       </div>
       <div id="report-meta" style="margin-top:12px"></div>
+      <div id="report-issues" class="conflict" style="display:none"></div>
       <div id="report-draft" class="draft" style="display:none"></div>
       <div id="report-approve" style="display:none; margin-top:12px">
         <textarea id="report-comment" rows="2" placeholder="审批意见（打回时必填）"></textarea>
@@ -107,6 +109,9 @@
           <button class="ghost" id="reject">打回重写</button>
           <button class="primary" id="approve">通过并校验</button>
         </div>
+      </div>
+      <div class="row-actions" id="report-retry" style="display:none">
+        <button class="ghost" id="restart-report">重新生成</button>
       </div>
       <div class="err" id="report-err" style="display:none"></div>
     </div>
@@ -268,8 +273,9 @@ function showReport(data) {
   threadId = data.thread_id || threadId
   const meta = $('report-meta')
   meta.innerHTML = ''
+  const waiting = data.status === 'waiting_approval'
   const badge = el('span', 'badge' + (data.status === 'ok' ? ' ok' : ''),
-    data.status === 'waiting_approval' ? '待审批' : (data.status === 'ok' ? '已完成' : data.status))
+    waiting ? '待审批' : (data.status === 'ok' ? '已完成' : data.status))
   meta.appendChild(badge)
   meta.appendChild(el('span', 'hint',
     '  数据事实 ' + (data.facts_count || 0) + ' 条 · 引用条文 ' +
@@ -280,7 +286,22 @@ function showReport(data) {
   draftBox.style.display = draft ? 'block' : 'none'
   draftBox.textContent = draft
 
-  $('report-approve').style.display = data.status === 'waiting_approval' ? 'block' : 'none'
+  $('report-approve').style.display = waiting ? 'block' : 'none'
+  $('report-retry').style.display = waiting ? 'none' : 'block'
+
+  // 校验不通过时把"哪些数字没溯源"摆出来，否则用户只看到一坨降级事实
+  const issues = (data.verify && data.verify.issues) || []
+  const issuesBox = $('report-issues')
+  if (issues.length) {
+    issuesBox.style.display = 'block'
+    issuesBox.innerHTML = ''
+    issuesBox.appendChild(el('b', '', '数字溯源未通过 ' + issues.length + ' 处：'))
+    issues.slice(0, 5).forEach((it) => {
+      issuesBox.appendChild(el('div', 'row', '· ' + it.number + ' —— ' + (it.context || '').slice(0, 60)))
+    })
+  } else {
+    issuesBox.style.display = 'none'
+  }
 
   if (data.verify && data.verify.status) {
     meta.appendChild(el('span', 'hint',
@@ -338,6 +359,14 @@ async function decide(approved) {
 $('gen-report').addEventListener('click', generateReport)
 $('approve').addEventListener('click', () => decide(true))
 $('reject').addEventListener('click', () => decide(false))
+$('restart-report').addEventListener('click', () => {
+  threadId = ''
+  $('report-draft').style.display = 'none'
+  $('report-meta').innerHTML = ''
+  $('report-issues').style.display = 'none'
+  $('report-retry').style.display = 'none'
+  generateReport()
+})
 
 /* ---------- 用量 ---------- */
 async function loadStats() {

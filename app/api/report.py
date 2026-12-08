@@ -69,7 +69,10 @@ def _shape(thread_id: str, values: dict, payload: dict | None,
         ],
         "conflicts": values.get("conflicts") or [],
         "facts_count": len(values.get("facts") or []),
-        "tool_calls": [e["tool"] for e in events if e.get("type") == "tool_call"],
+        # 优先取状态里记录的工具名：审批恢复时本次请求没有 tool_call 事件，
+        # 只看 events 会显示成"工具调用 0 次"
+        "tool_calls": (values.get("tool_names")
+                       or [e["tool"] for e in events if e.get("type") == "tool_call"]),
     }
     if payload:
         body["approval"] = payload

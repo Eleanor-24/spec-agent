@@ -96,11 +96,13 @@ def number_pool(
     question: str,
     facts: list[dict] | None = None,
     tool_text: str = "",
+    conflicts: list[dict] | None = None,
 ) -> set[str]:
-    """允许出现的数字集合 = 检索到的条文 ∪ 工具返回内容 ∪ 用户问题。
+    """允许出现的数字集合 = 检索条文 ∪ 工具返回 ∪ 用户问题 ∪ 冲突提示里的取值。
 
-    tool_text 必须整段纳入：工具返回里的日期（2026-09-09）、仓次、方量
-    都是"有来源的数字"，只看 facts 会把日期误判成编造。
+    conflicts 必须纳入：冲突检测的召回面（12 条）大于回答引用面（5 条），
+    提示里会出现「没被引用但确实存在」的条文号和取值。
+    模型会照着提示写这些数字，不纳入池就会被误判成编造。
     """
     pool: set[str] = set(NUMBER_RE.findall(question or ""))
     for c in citations:
@@ -113,6 +115,12 @@ def number_pool(
         pool.update(NUMBER_RE.findall(f"{fact.get('value', '')}{fact.get('unit', '')}"))
         pool.update(NUMBER_RE.findall(str(fact.get("label", ""))))
     pool.update(NUMBER_RE.findall(tool_text or ""))
+    for conflict in conflicts or []:
+        pool.update(NUMBER_RE.findall(str(conflict.get("metric", ""))))
+        for item in conflict.get("values", []) or []:
+            pool.update(NUMBER_RE.findall(str(item.get("value", ""))))
+            pool.update(NUMBER_RE.findall(str(item.get("item_no", ""))))
+            pool.update(NUMBER_RE.findall(str(item.get("doc_name", ""))))
     return pool
 
 

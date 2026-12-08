@@ -32,9 +32,11 @@ class VerifyAgent:
         draft = state.get("draft", "")
         citations = state.get("citations") or []
         facts = state.get("facts") or []
+        conflicts = state.get("conflicts") or []
 
         pool = nodes.number_pool(
-            citations, state.get("question", ""), facts, state.get("tool_text", "")
+            citations, state.get("question", ""), facts, state.get("tool_text", ""),
+            conflicts,
         )
         issues = nodes.collect_issues(draft, pool)
         checked = len(set(nodes.NUMBER_RE.findall(draft)))
@@ -52,7 +54,6 @@ class VerifyAgent:
         conflicts = state.get("conflicts") or []
         if conflicts:
             final = format_conflict_note(conflicts) + final
-
         result = {"status": "pass" if not issues else "warn",
                   "checked": checked, "issues": issues[:20]}
         await emit({"type": "verify", "checked": checked,

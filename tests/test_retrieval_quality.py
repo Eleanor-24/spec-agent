@@ -47,6 +47,24 @@ def test_number_pool_includes_tool_text() -> None:
     assert "2026" in pool
 
 
+def test_number_pool_includes_conflict_values() -> None:
+    """冲突提示里的取值和条文号必须进池。
+
+    冲突检测的召回面比回答引用面大，提示里会出现"没被引用但真实存在"的条文号；
+    模型会照着提示写，不纳入池就会把正确回答判成编造。
+    """
+    conflicts = [{
+        "metric": "里表温差",
+        "values": [
+            {"value": "20", "doc_name": "水工规范", "item_no": "7.1.5～7.1.6"},
+            {"value": "25", "doc_name": "国标", "item_no": "5.1.4"},
+        ],
+    }]
+    pool = nodes.number_pool([], "问题", conflicts=conflicts)
+    assert "20" in pool and "25" in pool
+    assert "7.1.5" in pool and "7.1.6" in pool
+
+
 def test_collect_issues_flags_unsourced_number() -> None:
     answer = "根据规范，里表温差应控制在 25℃ 以内。"
     pool = {"20"}

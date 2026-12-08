@@ -40,6 +40,7 @@ class DataAgent:
 
         facts: list[dict] = []
         texts: list[str] = []
+        used_tools: list[str] = []
         summary = ""
 
         for _ in range(MAX_ROUNDS):
@@ -68,6 +69,7 @@ class DataAgent:
 
             for tc in result.tool_calls:
                 await emit({"type": "tool_call", "tool": tc.name, "args": tc.arguments})
+                used_tools.append(tc.name)
                 try:
                     tool_result = await self.registry.execute(tc.name, tc.arguments, ctx)
                     one_line = tool_result.get("summary", "")
@@ -91,4 +93,5 @@ class DataAgent:
             "tool_text": "\n".join(texts),
             "data_summary": summary,
             "data_done": True,
+            "tool_names": used_tools,
         }
