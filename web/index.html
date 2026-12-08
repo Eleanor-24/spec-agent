@@ -256,7 +256,8 @@ async function send() {
         redirected = true
         slot.answer.textContent = '这个请求需要多 Agent 协作 + 人工审批，正在生成报告…'
         slot.citeBox.textContent = ''
-        mountReportCard(slot.reportSlot, evt.question || text)
+        mountReportCard(slot.reportSlot, evt.question || text,
+          () => { slot.answer.textContent = '' })
       } else if (evt.type === 'error') {
         $('chat-err').textContent = evt.message || '服务异常'
         $('chat-err').style.display = 'block'
@@ -281,7 +282,7 @@ $('q').addEventListener('keydown', (e) => {
 })
 
 /* ---------- 报告卡片（内嵌在对话流里） ---------- */
-function mountReportCard(container, question) {
+function mountReportCard(container, question, onPainted) {
   container.innerHTML = ''
   const card = el('div', 'report-card')
   const head = el('div', 'rc-head')
@@ -309,6 +310,7 @@ function mountReportCard(container, question) {
   scrollBottom()
 
   let threadId = ''
+  let painted = false
 
   function paint(data) {
     threadId = data.thread_id || threadId
@@ -316,8 +318,15 @@ function mountReportCard(container, question) {
     const round = (data.approval && data.approval.round) || 1
     const done = data.status === 'ok'
     badge.className = 'badge' + (done ? ' ok' : (waiting ? '' : ' muted'))
-    badge.textContent = waiting ? ('待审批' + (round > 1 ? '（第 ' + round + ' 轮）' : ''))
-      : (done ? '已完成' : (data.status || '处理中'))
+    if (waiting) {
+      badge.textContent = '待审批' + (round > 1 ? '（第 ' + round + ' 轮）' : '')
+    } else if (done) {
+      badge.textContent = '已完成'
+    } else if (data.status === 'degraded') {
+      badge.textContent = '已降级（数字溯源未通过）'
+    } else {
+      badge.textContent = data.status || '处理中'
+    }
     meta.textContent = '数据事实 ' + (data.facts_count || 0) + ' 条 · 引用条文 ' +
       ((data.citations || []).length) + ' 条 · 工具调用 ' + ((data.tool_calls || []).length) + ' 次' +
       (data.verify && data.verify.status
@@ -404,6 +413,9 @@ function mountReportCard(container, question) {
       const data = await resp.json()
       if (!resp.ok) throw new Error(data.message || '生成失败')
       paint(data)
+      // 卡片已经渲染出结果，把"正在生成报告…"这行占位文案清掉，
+      // 否则审批通过后这行还挂着，看起来像"一直在生成"
+      if (!painted) { painted = true; if (onPainted) onPainted() }
     } catch (err) {
       errBox.textContent = err.message || '生成失败'
       errBox.style.display = 'block'

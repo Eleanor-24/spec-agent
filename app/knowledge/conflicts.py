@@ -43,6 +43,7 @@ class MetricValue:
     doc_name: str
     item_no: str
     text: str
+    section_path: str = ""
 
 
 def extract_values(text: str, metric: str) -> list[str]:
@@ -69,6 +70,7 @@ def collect(citations: list[dict]) -> list[MetricValue]:
                     doc_name=citation.get("doc_name", ""),
                     item_no=citation.get("item_no", ""),
                     text=text[:80],
+                    section_path=citation.get("section_path", ""),
                 ))
     return found
 
@@ -96,6 +98,7 @@ def detect_conflicts(citations: list[dict]) -> list[dict]:
                 "value": item.value,
                 "doc_name": item.doc_name,
                 "item_no": item.item_no,
+                "section_path": item.section_path,
             })
         conflicts.append({"metric": metric, "values": values})
     return conflicts

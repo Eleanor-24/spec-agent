@@ -134,6 +134,9 @@ def number_pool(
             pool.update(NUMBER_RE.findall(str(item.get("value", ""))))
             pool.update(NUMBER_RE.findall(str(item.get("item_no", ""))))
             pool.update(NUMBER_RE.findall(str(item.get("doc_name", ""))))
+            # 章节号也要进池：模型引用时会写「《规范》7 温控设计 › 7.1.5条」，
+            # 这个 7 来自 section_path，不收进来就会被判成编造
+            pool.update(NUMBER_RE.findall(str(item.get("section_path", ""))))
     return pool
 
 
