@@ -1,0 +1,68 @@
+# 本机已有 PG/Redis 的，注意这里把端口映射到 5433 / 6380，避免冲突
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: hydro-db
+    environment:
+      POSTGRES_USER: hydro
+      POSTGRES_PASSWORD: hydro_dev_pwd
+      POSTGRES_DB: hydro
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hydro -d hydro"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: hydro-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6380:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  app:
+    build: .
+    container_name: hydro-app
+    env_file: .env
+    environment:
+      # 容器内网络用服务名，覆盖 .env 里的 127.0.0.1
+      PG_DSN: postgresql://hydro:hydro_dev_pwd@db:5432/hydro
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8787:8787"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    profiles: ["full"]
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: hydro-prom
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "9090:9090"
+    profiles: ["full"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  promdata:

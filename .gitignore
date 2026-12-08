@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# 密钥：绝对不能提交
+.env
+.env.local
+
+# 运行产物
+data/
+*.log
+logs/
+server.out.log
+server.err.log
+eval/report-*.json
+qa*.json
+
+# 编辑器
+.idea/
+.vscode/
+.DS_Store

@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>spec-agent · 工程规范问答</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+         background: #f5f7fa; color: #1f2430; }
+  .app { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  header h1 { font-size: 20px; margin: 0 0 4px; }
+  header p { margin: 0 0 16px; color: #6b7280; font-size: 13px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid #e5e7eb; margin-bottom: 16px; }
+  .tab { border: none; background: none; padding: 8px 14px; font: inherit; font-size: 14px;
+         color: #6b7280; cursor: pointer; border-bottom: 2px solid transparent; }
+  .tab.active { color: #185fa5; border-bottom-color: #185fa5; font-weight: 500; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .msgs { min-height: 220px; max-height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .msg { display: flex; gap: 10px; }
+  .msg.user { flex-direction: row-reverse; }
+  .avatar { flex: 0 0 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+            font-size: 12px; background: #eef2f7; color: #4b5563; }
+  .msg.assistant .avatar { background: #e6f1fb; color: #185fa5; }
+  .bubble { max-width: 78%; background: #f3f5f8; border-radius: 10px; padding: 10px 12px;
+            font-size: 13px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; }
+  .msg.user .bubble { background: #e6f1fb; }
+  .composer { display: flex; gap: 8px; margin-top: 12px; }
+  textarea { flex: 1; resize: vertical; border: 1px solid #d1d5db; border-radius: 8px;
+             padding: 10px 12px; font: inherit; font-size: 13px; outline: none; }
+  textarea:focus { border-color: #378add; }
+  button.primary { background: #185fa5; border: 1px solid #185fa5; color: #fff; border-radius: 8px;
+                   padding: 8px 18px; font: inherit; font-size: 13px; cursor: pointer; }
+  button.primary:disabled { opacity: .5; cursor: not-allowed; }
+  button.ghost { background: #fff; border: 1px solid #d1d5db; color: #374151; border-radius: 8px;
+                 padding: 8px 16px; font: inherit; font-size: 13px; cursor: pointer; }
+  .conflict { border: 1px solid #f0c274; background: #fff8ec; border-radius: 8px;
+              padding: 10px 12px; font-size: 12px; margin-bottom: 8px; }
+  .conflict b { color: #8a5a00; }
+  .conflict .row { margin-top: 4px; color: #8a5a00; }
+  .tool { border: 1px solid #dbe2ea; border-radius: 8px; padding: 6px 10px; font-size: 12px;
+          background: #fff; margin-bottom: 8px; }
+  .tool .name { font-weight: 500; }
+  .tool .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+               background: #ba7517; margin-right: 6px; }
+  .tool.done .dot { background: #1d9e75; }
+  .tool .args { color: #6b7280; font-size: 11px; margin-top: 4px; display: block; }
+  .cite { font-size: 12px; color: #185fa5; margin-top: 8px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .metric { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; background: #fafbfc; }
+  .metric .v { font-size: 20px; font-weight: 600; color: #185fa5; }
+  .metric .l { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+  .bar { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 6px; }
+  .bar .lb { flex: 0 0 90px; color: #4b5563; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .tk { flex: 1; height: 8px; background: #eef2f7; border-radius: 99px; overflow: hidden; }
+  .bar .fl { display: block; height: 100%; background: #378add; border-radius: 99px; }
+  .bar .vl { flex: 0 0 60px; text-align: right; color: #6b7280; }
+  .draft { white-space: pre-wrap; font-size: 13px; line-height: 1.8; background: #fafbfc;
+           border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; max-height: 380px; overflow-y: auto; }
+  .hint { color: #9ca3af; font-size: 12px; }
+  .err { color: #a32d2d; background: #fcebeb; border-radius: 8px; padding: 8px 10px; font-size: 12px; margin-top: 8px; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #fff8ec; color: #8a5a00; }
+  .badge.ok { background: #e8f6ee; color: #1d7a4a; }
+  .row-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>spec-agent</h1>
+    <p>工程规范条文问答 · 数字溯源 · 跨规范冲突提示 · 多 Agent 月报</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="chat">对话</button>
+    <button class="tab" data-tab="report">月报</button>
+    <button class="tab" data-tab="stats">用量</button>
+  </div>
+
+  <!-- 对话 -->
+  <section class="panel active" id="panel-chat">
+    <div class="card">
+      <div class="msgs" id="msgs"></div>
+      <div class="composer">
+        <textarea id="q" rows="2" placeholder="例如：里表温差限值是多少 / 3号坝段最近浇筑了多少方（Enter 发送）"></textarea>
+        <button class="primary" id="send">发送</button>
+      </div>
+      <div class="err" id="chat-err" style="display:none"></div>
+    </div>
+  </section>
+
+  <!-- 月报 -->
+  <section class="panel" id="panel-report">
+    <div class="card">
+      <p class="hint">四个 Agent 协作：检索依据 → 查询数据 → 起草 → 人工审批 → 校验</p>
+      <textarea id="report-q" rows="2">生成2026年11月3号坝段混凝土质量月报</textarea>
+      <div class="row-actions">
+        <button class="primary" id="gen-report">生成月报</button>
+      </div>
+      <div id="report-meta" style="margin-top:12px"></div>
+      <div id="report-draft" class="draft" style="display:none"></div>
+      <div id="report-approve" style="display:none; margin-top:12px">
+        <textarea id="report-comment" rows="2" placeholder="审批意见（打回时必填）"></textarea>
+        <div class="row-actions">
+          <button class="ghost" id="reject">打回重写</button>
+          <button class="primary" id="approve">通过并校验</button>
+        </div>
+      </div>
+      <div class="err" id="report-err" style="display:none"></div>
+    </div>
+  </section>
+
+  <!-- 用量 -->
+  <section class="panel" id="panel-stats">
+    <div class="card">
+      <div class="cards" id="stat-cards"></div>
+      <h3 style="font-size:13px;margin:0 0 10px">成本构成（按阶段）</h3>
+      <div id="stat-stages"></div>
+      <h3 style="font-size:13px;margin:16px 0 10px">工具调用分布</h3>
+      <div id="stat-tools"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const API = ''
+const $ = (id) => document.getElementById(id)
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag)
+  if (cls) node.className = cls
+  if (text !== undefined) node.textContent = text
+  return node
+}
+
+/* ---------- 通用：SSE 读取 ---------- */
+async function streamSSE(url, body, onEvent, signal) {
+  const resp = await fetch(API + url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal
+  })
+  if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status)
+  const reader = resp.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const chunks = buffer.split('\n\n')
+    buffer = chunks.pop() || ''
+    for (const chunk of chunks) {
+      const line = chunk.split('\n').find((l) => l.indexOf('data:') === 0)
+      if (!line) continue
+      try { onEvent(JSON.parse(line.slice(5).trim())) } catch (e) { /* 坏包跳过 */ }
+    }
+  }
+}
+
+/* ---------- Tab ---------- */
+document.querySelectorAll('.tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'))
+    document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'))
+    tab.classList.add('active')
+    $('panel-' + tab.dataset.tab).classList.add('active')
+    if (tab.dataset.tab === 'stats') loadStats()
+  })
+})
+
+/* ---------- 对话 ---------- */
+const msgs = $('msgs')
+const history = []
+
+function addMsg(role, text) {
+  const row = el('div', 'msg ' + role)
+  row.appendChild(el('div', 'avatar', role === 'user' ? '我' : 'AI'))
+  const bubble = el('div', 'bubble', text || '')
+  row.appendChild(bubble)
+  msgs.appendChild(row)
+  msgs.scrollTop = msgs.scrollHeight
+  return bubble
+}
+
+let busy = false
+async function send() {
+  const text = $('q').value.trim()
+  if (!text || busy) return
+  busy = true
+  $('send').disabled = true
+  $('chat-err').style.display = 'none'
+  $('q').value = ''
+  addMsg('user', text)
+
+  const bubble = addMsg('assistant', '')
+  const toolBox = el('div', '')
+  const conflictBox = el('div', '')
+  const citeBox = el('div', 'cite')
+  bubble.appendChild(conflictBox)
+  bubble.appendChild(toolBox)
+  const answer = el('div', '')
+  bubble.appendChild(answer)
+  bubble.appendChild(citeBox)
+
+  const tools = {}
+  let answerText = ''
+  try {
+    await streamSSE('/api/chat', {
+      messages: history.concat([{ role: 'user', content: text }])
+    }, (evt) => {
+      if (evt.type === 'token') {
+        answerText += evt.text || ''
+        answer.textContent = answerText
+      } else if (evt.type === 'tool_call') {
+        const node = el('div', 'tool')
+        node.appendChild(el('span', 'dot'))
+        node.appendChild(el('span', 'name', evt.tool))
+        node.appendChild(el('span', 'args', JSON.stringify(evt.args || {})))
+        toolBox.appendChild(node)
+        tools[evt.tool] = node
+      } else if (evt.type === 'tool_result') {
+        const node = tools[evt.tool]
+        if (node) {
+          node.classList.add('done')
+          node.appendChild(el('span', 'args', '→ ' + (evt.summary || '')))
+        }
+      } else if (evt.type === 'conflict') {
+        conflictBox.innerHTML = ''
+        const box = el('div', 'conflict')
+        box.appendChild(el('div', '', ''))
+        box.firstChild.innerHTML = '<b>规范差异提示</b>'
+        ;(evt.items || []).forEach((item) => {
+          const values = (item.values || []).map((v) => v.value + '《' + v.doc_name + '》' + (v.item_no ? ' ' + v.item_no + '条' : '')).join(' ／ ')
+          const row = el('div', 'row', '· ' + item.metric + '：' + values)
+          box.appendChild(row)
+        })
+        conflictBox.appendChild(box)
+      } else if (evt.type === 'citation') {
+        citeBox.textContent = '引用条文：' + (evt.items || []).map(
+          (c) => '《' + c.doc_name + '》' + (c.item_no || c.section_path)).join('；')
+      } else if (evt.type === 'error') {
+        $('chat-err').textContent = evt.message || '服务异常'
+        $('chat-err').style.display = 'block'
+      }
+      msgs.scrollTop = msgs.scrollHeight
+    })
+  } catch (err) {
+    $('chat-err').textContent = err.message || '请求失败'
+    $('chat-err').style.display = 'block'
+  } finally {
+    busy = false
+    $('send').disabled = false
+    if (answerText) history.push({ role: 'user', content: text }, { role: 'assistant', content: answerText })
+  }
+}
+$('send').addEventListener('click', send)
+$('q').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
+})
+
+/* ---------- 月报 ---------- */
+let threadId = ''
+
+function showReport(data) {
+  threadId = data.thread_id || threadId
+  const meta = $('report-meta')
+  meta.innerHTML = ''
+  const badge = el('span', 'badge' + (data.status === 'ok' ? ' ok' : ''),
+    data.status === 'waiting_approval' ? '待审批' : (data.status === 'ok' ? '已完成' : data.status))
+  meta.appendChild(badge)
+  meta.appendChild(el('span', 'hint',
+    '  数据事实 ' + (data.facts_count || 0) + ' 条 · 引用条文 ' +
+    ((data.citations || []).length) + ' 条 · 工具调用 ' + ((data.tool_calls || []).length) + ' 次'))
+
+  const draft = (data.approval && data.approval.draft) || data.draft || ''
+  const draftBox = $('report-draft')
+  draftBox.style.display = draft ? 'block' : 'none'
+  draftBox.textContent = draft
+
+  $('report-approve').style.display = data.status === 'waiting_approval' ? 'block' : 'none'
+
+  if (data.verify && data.verify.status) {
+    meta.appendChild(el('span', 'hint',
+      '　校验：' + (data.verify.status === 'pass' ? '通过' : '存在未溯源数字') +
+      '（核对 ' + (data.verify.checked || 0) + ' 个数字）'))
+  }
+}
+
+async function generateReport() {
+  const q = $('report-q').value.trim()
+  if (!q) return
+  $('report-err').style.display = 'none'
+  $('gen-report').disabled = true
+  $('report-draft').textContent = '生成中（四个 Agent 依次执行，约 10-20 秒）…'
+  $('report-draft').style.display = 'block'
+  try {
+    const resp = await fetch(API + '/api/report', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: q })
+    })
+    const data = await resp.json()
+    if (!resp.ok) throw new Error(data.message || '生成失败')
+    showReport(data)
+  } catch (err) {
+    $('report-err').textContent = err.message || '生成失败'
+    $('report-err').style.display = 'block'
+  } finally {
+    $('gen-report').disabled = false
+  }
+}
+
+async function decide(approved) {
+  if (!threadId) return
+  const comment = $('report-comment').value.trim()
+  if (!approved && !comment) {
+    $('report-err').textContent = '打回时请填写意见'
+    $('report-err').style.display = 'block'
+    return
+  }
+  try {
+    const resp = await fetch(API + '/api/report/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ thread_id: threadId, approved, comment })
+    })
+    const data = await resp.json()
+    if (!resp.ok) throw new Error(data.message || '审批失败')
+    showReport(data)
+    $('report-comment').value = ''
+  } catch (err) {
+    $('report-err').textContent = err.message || '审批失败'
+    $('report-err').style.display = 'block'
+  }
+}
+
+$('gen-report').addEventListener('click', generateReport)
+$('approve').addEventListener('click', () => decide(true))
+$('reject').addEventListener('click', () => decide(false))
+
+/* ---------- 用量 ---------- */
+async function loadStats() {
+  try {
+    const resp = await fetch(API + '/api/stats')
+    const data = await resp.json()
+    const cards = $('stat-cards')
+    cards.innerHTML = ''
+    const items = [
+      [data.knowledge.documents + ' / ' + data.knowledge.chunks, '文档 / 条文块'],
+      [data.usage.last_24h.calls, '近 24h 调用'],
+      ['¥' + data.usage.last_24h.cost_yuan, '近 24h 成本'],
+      [Math.round((data.quality.history.verify_pass_rate || 0) * 100) + '%', '数字溯源通过率']
+    ]
+    items.forEach(([v, l]) => {
+      const box = el('div', 'metric')
+      box.appendChild(el('div', 'v', String(v)))
+      box.appendChild(el('div', 'l', l))
+      cards.appendChild(box)
+    })
+
+    const stages = $('stat-stages')
+    stages.innerHTML = ''
+    const maxCost = Math.max.apply(null, data.usage.by_stage.map((s) => s.cost_yuan).concat([0.0001]))
+    data.usage.by_stage.forEach((s) => {
+      const row = el('div', 'bar')
+      row.appendChild(el('span', 'lb', s.stage))
+      const track = el('span', 'tk')
+      const fill = el('span', 'fl')
+      fill.style.width = Math.max(2, (s.cost_yuan / maxCost) * 100) + '%'
+      track.appendChild(fill)
+      row.appendChild(track)
+      row.appendChild(el('span', 'vl', '¥' + s.cost_yuan.toFixed(4)))
+      stages.appendChild(row)
+    })
+
+    const tools = $('stat-tools')
+    tools.innerHTML = ''
+    const maxCalls = Math.max.apply(null, data.tools.by_tool.map((t) => t.calls).concat([1]))
+    data.tools.by_tool.forEach((t) => {
+      const row = el('div', 'bar')
+      row.appendChild(el('span', 'lb', t.tool))
+      const track = el('span', 'tk')
+      const fill = el('span', 'fl')
+      fill.style.width = Math.max(2, (t.calls / maxCalls) * 100) + '%'
+      track.appendChild(fill)
+      row.appendChild(track)
+      row.appendChild(el('span', 'vl', String(t.calls)))
+      tools.appendChild(row)
+    })
+  } catch (err) {
+    console.warn('stats 加载失败', err)
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+# ---- Web ----
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.0
+python-multipart==0.0.20
+
+# ---- DB ----
+psycopg[binary]==3.2.3
+psycopg-pool==3.2.4
+
+# ---- LLM / Embedding（OpenAI 兼容协议）----
+openai==1.59.6
+
+# ---- Agent 编排 ----
+langgraph>=0.2.50,<0.3
+langgraph-checkpoint-postgres>=2.0,<2.1
+
+# ---- MCP 工具协议 ----
+mcp>=1.2,<2
+# mcp 会把 starlette 拉到 1.x，与 fastapi 0.115 不兼容，必须钉住
+starlette==0.41.3
+
+# ---- 数据处理 ----
+numpy==2.2.1
+python-docx==1.1.2
+
+# ---- 观测（M4 启用，先装上）----
+prometheus-client==0.21.1
+structlog==24.4.0

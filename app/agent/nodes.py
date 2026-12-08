@@ -1,0 +1,158 @@
+"""节点里的纯逻辑：可单独测试，不依赖网络与数据库。
+
+把这些函数从 LangGraph 的节点里剥出来，是为了让"判断"和"接线"分离：
+  - 这里只做纯函数运算（启发式规划、解析、数字核对）；
+  - graph.py 负责把 LLM / 检索器 / 事件回调接起来。
+这样 80% 的逻辑可以零依赖单测，只有 20% 需要真调模型。
+"""
+from __future__ import annotations
+
+import json
+import re
+
+# 支持 3.2.1 这种多级条文号整体匹配；
+# 如果写成 \d+(\.\d+)? 会把 "3.2.1" 拆成 "3.2" 和 "1"，制造大量误报。
+NUMBER_RE = re.compile(r"\d+(?:\.\d+)*")
+
+# 四类意图的关键词兜底（LLM 规划失败时用）
+_CHAT_RE = re.compile(r"^(你好|您好|hi|hello|在吗|你是谁|你能做什么|谢谢|再见)")
+_QA_HINT_RE = re.compile(
+    r"要求|规定|标准|限值|不得|不应|允许|偏差|温度|温差|强度|龄期|验收|评定|"
+    r"条文|规范|怎么办|如何处理|多少"
+)
+
+# 「要查数据」的强信号：出现数量/统计类说法，且不是在问标准
+_DATA_RE = re.compile(
+    r"浇筑了?多少|多少方|多少条|几方|方量|浇筑量|累计|进度|优良率|合格率|"
+    r"几条|几个仓|统计|本月浇筑|最近浇筑|超限|"
+    r"工期|按期|提前几天|滞后|预警|处置|预案|怎么处理|富余系数|试块强度"
+)
+_EXCLUDE_RE = re.compile(r"限值|标准|规定|要求|规范|条文|依据|什么是")
+
+
+def looks_like_data(question: str) -> bool:
+    """规则判定：这个问题是不是在问「本工程的实际数据」。
+
+    为什么要这条规则：LLM 规划器偶尔会把"3 号坝段浇筑了多少方"判成 qa，
+    于是走了检索而不是工具，最后拿规范条文回答数据问题——答非所问。
+    规则兜底比调提示词更可靠，也更容易测试。
+    """
+    text = question or ""
+    return bool(_DATA_RE.search(text)) and not _EXCLUDE_RE.search(text)
+
+
+def heuristic_plan(question: str) -> dict:
+    text = (question or "").strip()
+    if _CHAT_RE.search(text.lower()):
+        return {"task_type": "chat", "topic": text[:30]}
+    # 兜底一律判 qa：本项目的默认路径是知识库问答，判错成本最低
+    return {"task_type": "qa", "topic": text[:30]}
+
+
+def parse_plan(raw: str) -> dict:
+    """解析规划器 JSON；模型偶尔会包 ```json 或加解释，这里做容错。"""
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?|```$", "", text, flags=re.M).strip()
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        match = re.search(r"\{.*\}", text, re.S)
+        if not match:
+            raise
+        data = json.loads(match.group(0))
+
+    task_type = data.get("task_type")
+    if task_type not in ("qa", "chat"):
+        task_type = "qa"
+    topic = str(data.get("topic") or "")[:60]
+    return {"task_type": task_type, "topic": topic}
+
+
+def to_citation_list(results) -> list[dict]:
+    """把检索结果裁成可 JSON 序列化的 dict（状态必须可序列化，见 state.py）。"""
+    return [
+        {
+            "index": i,
+            "chunk_id": r.chunk_id,
+            "doc_name": r.doc_name,
+            "doc_type": r.doc_type,
+            "section_path": r.section_path,
+            "item_no": r.item_no,
+            "kind": r.kind,
+            "scope": r.scope,
+            "text": r.text[:400],
+            "score": r.score,
+            "vector_score": r.vector_score,
+            "bm25_score": r.bm25_score,
+            "via": list(r.via),
+        }
+        for i, r in enumerate(results, 1)
+    ]
+
+
+def number_pool(
+    citations: list[dict],
+    question: str,
+    facts: list[dict] | None = None,
+    tool_text: str = "",
+) -> set[str]:
+    """允许出现的数字集合 = 检索到的条文 ∪ 工具返回内容 ∪ 用户问题。
+
+    tool_text 必须整段纳入：工具返回里的日期（2026-09-09）、仓次、方量
+    都是"有来源的数字"，只看 facts 会把日期误判成编造。
+    """
+    pool: set[str] = set(NUMBER_RE.findall(question or ""))
+    for c in citations:
+        pool.update(NUMBER_RE.findall(c.get("text", "")))
+        pool.update(NUMBER_RE.findall(c.get("item_no", "")))
+        # 章节路径里也有数字（"4 浇筑温度控制"、"4.2 入仓温度"），
+        # 模型引用时会原样写出来，不纳入池就会被误判成编造。
+        pool.update(NUMBER_RE.findall(c.get("section_path", "")))
+    for fact in facts or []:
+        pool.update(NUMBER_RE.findall(f"{fact.get('value', '')}{fact.get('unit', '')}"))
+        pool.update(NUMBER_RE.findall(str(fact.get("label", ""))))
+    pool.update(NUMBER_RE.findall(tool_text or ""))
+    return pool
+
+
+def _is_list_marker(text: str, start: int, end: int) -> bool:
+    """豁免列表序号（"1." "2、"）和条文号前缀，它们不是业务数字。"""
+    after = text[end : end + 2]
+    before_line_start = text[:start].rsplit("\n", 1)[-1]
+    return (not before_line_start.strip()) and bool(re.match(r"^\s*[.、)）]", after))
+
+
+def collect_issues(answer: str, pool: set[str]) -> list[dict]:
+    """找出回答里"没有来源"的数字。
+
+    这是防幻觉的硬边界：模型可能凭空写出一个"应控制在 25℃ 以内"，
+    提示词拦不住它，只有逐数字比对才拦得住。
+    """
+    issues: list[dict] = []
+    seen: set[str] = set()
+    for match in NUMBER_RE.finditer(answer or ""):
+        token = match.group(0)
+        seen.add(token)
+        if token in pool or _is_list_marker(answer, match.start(), match.end()):
+            continue
+        left = max(0, match.start() - 24)
+        right = min(len(answer), match.end() + 24)
+        issues.append({
+            "number": token,
+            "context": answer[left:right].replace("\n", " "),
+        })
+    return issues
+
+
+def build_fallback_text(citations: list[dict], note: str) -> str:
+    """校验不通过时的安全输出：只给可核验的条文原文，不给模型的话。"""
+    if not citations:
+        return note + "本轮未检索到相关资料，请补充关键词后重试。"
+    lines = [note]
+    for c in citations[:3]:
+        head = f"《{c['doc_name']}》{c['section_path']}"
+        if c.get("item_no"):
+            head += f" › {c['item_no']}条"
+        lines.append(f"\n【{head}】\n{c['text'][:200]}")
+    return "".join(lines)
