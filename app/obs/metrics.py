@@ -58,6 +58,10 @@ VERIFY_RESULT = Counter(
 )
 CONFLICTS = Counter("agent_conflicts_total", "跨规范冲突检出数", ["metric"])
 
+# ---- 缓存 ----
+CACHE_HITS = Counter("agent_cache_hits_total", "问答缓存命中次数")
+CACHE_MISSES = Counter("agent_cache_misses_total", "问答缓存未命中次数")
+
 
 def render() -> bytes:
     return generate_latest()

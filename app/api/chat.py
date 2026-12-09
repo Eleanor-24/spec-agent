@@ -21,6 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.graph import Deps, build_graph
 from app.agent import nodes
+from app.cache import build_key, get_cache
+from app.db.pool import get_pool
 from app.obs import metrics
 from app.obs.logging import get_trace_id, set_trace_id
 
@@ -64,6 +66,34 @@ async def _log_request(trace_id: str, task_type: str, status: str,
             )
     except Exception:  # noqa: BLE001 日志写失败不影响响应
         logger.debug("request_log 写入失败 trace_id=%s", trace_id)
+
+
+def _cached_stream(hit: dict, trace_id: str, settings):
+    """缓存命中：按同一套事件协议回放，前端无需区分命中与否。"""
+    async def gen():
+        started = time.perf_counter()
+        task_type = hit.get("task_type", "qa")
+        verify = hit.get("verify") or {}
+        try:
+            yield sse({"type": "session", "trace_id": trace_id,
+                       "version": settings.app_version})
+            yield sse({"type": "plan", "task_type": task_type,
+                       "topic": hit.get("topic", ""), "cached": True})
+            if hit.get("citations"):
+                yield sse({"type": "citation", "items": hit["citations"]})
+            if hit.get("conflicts"):
+                yield sse({"type": "conflict", "items": hit["conflicts"]})
+            yield sse({"type": "token", "text": hit.get("answer", ""), "cached": True})
+            yield sse({"type": "verify", **verify})
+            yield sse({"type": "done", "status": "ok", "trace_id": trace_id,
+                       "verify": verify, "cached": True})
+        finally:
+            metrics.REQUESTS.labels(task_type=task_type, status="cache_hit").inc()
+            metrics.REQUEST_LATENCY.labels(task_type=task_type).observe(
+                time.perf_counter() - started
+            )
+            logger.info("缓存命中 trace_id=%s", trace_id)
+    return gen()
 
 
 @router.post("/api/chat")
@@ -115,6 +145,25 @@ async def chat(body: ChatRequest, request: Request):
                                  headers={"Cache-Control": "no-cache",
                                           "X-Accel-Buffering": "no"})
 
+    # ---- 问答缓存 ----
+    # 只对单轮问题生效：多轮回答依赖历史，同一个问题在不同上下文里答案不同，缓存会串味。
+    # 命中时按同一套 SSE 协议回放，前端不需要区分命中与否。
+    cache = get_cache()
+    cache_key: str | None = None
+    if cache is not None and not history:
+        version = await cache.corpus_version(get_pool())
+        cache_key = build_key(settings.cache_namespace, question,
+                              settings.scope_list, settings.top_k, version)
+        cached = await cache.get(cache_key)
+        if cached:
+            metrics.CACHE_HITS.inc()
+            return StreamingResponse(
+                _cached_stream(cached, trace_id, settings),
+                media_type="text/event-stream",
+                headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+            )
+        metrics.CACHE_MISSES.inc()
+
     async def event_stream():
         queue: asyncio.Queue = asyncio.Queue(maxsize=128)
         sentinel = object()
@@ -124,6 +173,10 @@ async def chat(body: ChatRequest, request: Request):
         finished = False
         final_status = "error"
         final_verify: dict = {}
+        answer_parts: list[str] = []
+        citations_seen: list[dict] = []
+        conflicts_seen: list[dict] = []
+        topic_seen = ""
 
         async def emit(event: dict) -> None:
             await queue.put(event)
@@ -190,6 +243,13 @@ async def chat(body: ChatRequest, request: Request):
                     continue
                 if item.get("type") == "plan":
                     task_type = item.get("task_type", "unknown")
+                    topic_seen = item.get("topic", "")
+                elif item.get("type") == "token":
+                    answer_parts.append(item.get("text", "") or "")
+                elif item.get("type") == "citation":
+                    citations_seen = item.get("items") or citations_seen
+                elif item.get("type") == "conflict":
+                    conflicts_seen = item.get("items") or []
                 yield sse(item)
         finally:
             if not task.done():
@@ -207,6 +267,20 @@ async def chat(body: ChatRequest, request: Request):
                 trace_id, task_type, final_status, final_verify,
                 int((time.perf_counter() - started) * 1000), not finished,
             )
+            # 只缓存"干净"的答案：status=ok 说明校验通过。
+            # 降级答案（数字没通过溯源）不缓存——否则一次坏结果会被固化一整个 TTL。
+            # 带冲突的答案要缓存：冲突是确定性的，同一问题同一语料必然冲突同样两项，
+            # 缓存里连冲突项一起存，回放时重放 conflict 事件即可。
+            if (cache_key and cache is not None and finished
+                    and final_status == "ok" and answer_parts):
+                await cache.set(cache_key, {
+                    "answer": "".join(answer_parts),
+                    "citations": citations_seen[:8],
+                    "conflicts": conflicts_seen,
+                    "verify": final_verify,
+                    "task_type": task_type,
+                    "topic": topic_seen,
+                })
             logger.info("请求结束 trace_id=%s", get_trace_id())
 
     return StreamingResponse(

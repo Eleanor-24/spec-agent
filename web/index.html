@@ -436,7 +436,8 @@ async function loadStats() {
       [data.knowledge.documents + ' / ' + data.knowledge.chunks, '文档 / 条文块'],
       [data.usage.last_24h.calls, '近 24h 调用'],
       ['¥' + data.usage.last_24h.cost_yuan, '近 24h 成本'],
-      [Math.round((data.quality.history.verify_pass_rate || 0) * 100) + '%', '数字溯源通过率']
+      [Math.round((data.quality.history.verify_pass_rate || 0) * 100) + '%', '数字溯源通过率'],
+      [Math.round(((data.cache && data.cache.hit_rate) || 0) * 100) + '%', '缓存命中率']
     ]
     items.forEach(([v, l]) => {
       const box = el('div', 'metric')

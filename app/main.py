@@ -27,6 +27,7 @@ from app.api import metrics as metrics_api
 from app.api import report as report_api
 from app.api import stats as stats_api
 from app.config import get_settings
+from app.cache import get_cache, init_cache
 from app.db.migrate import migrate
 from app.db.pool import close_pool, init_pool
 from app.knowledge.bm25 import BM25Index
@@ -61,6 +62,9 @@ async def lifespan(app: FastAPI):
     applied = await migrate(pool, settings.migrations_dir)
     if applied:
         logger.info("本次应用迁移: %s", ", ".join(applied))
+
+    # 缓存是优化不是依赖：连不上就退化为不缓存，不影响启动
+    await init_cache(settings).connect()
 
     llm = LLMClient(settings)
     try:
@@ -106,6 +110,9 @@ async def lifespan(app: FastAPI):
                 await services.checkpointer_cm.__aexit__(None, None, None)
             except Exception:  # noqa: BLE001
                 logger.warning("checkpointer 关闭异常")
+        cache = get_cache()
+        if cache is not None:
+            await cache.close()
         await llm.close()
         await close_pool()
         logger.info("已关闭")

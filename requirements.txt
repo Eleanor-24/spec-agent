@@ -16,6 +16,9 @@ openai==1.59.6
 langgraph>=0.2.50,<0.3
 langgraph-checkpoint-postgres>=2.0,<2.1
 
+# ---- 缓存 ----
+redis>=5.0
+
 # ---- MCP 工具协议 ----
 mcp>=1.2,<2
 # mcp 会把 starlette 拉到 1.x，与 fastapi 0.115 不兼容，必须钉住

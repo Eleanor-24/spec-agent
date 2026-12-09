@@ -25,6 +25,8 @@ _WANTED = {
     "agent_sse_disconnects_total",
     "agent_inflight_requests",
     "agent_tool_calls_total",
+    "agent_cache_hits_total",
+    "agent_cache_misses_total",
 }
 
 
@@ -139,8 +141,16 @@ async def stats(request: Request):
     for item in live["agent_requests_total"]:
         requests_total += item["value"]
 
+    cache_hits = sum(i["value"] for i in live["agent_cache_hits_total"])
+    cache_misses = sum(i["value"] for i in live["agent_cache_misses_total"])
+
     return {
         "knowledge": {"documents": documents, "chunks": chunks, "scopes": scopes},
+        "cache": {
+            "hits": int(cache_hits),
+            "misses": int(cache_misses),
+            "hit_rate": _ratio(cache_hits, cache_hits + cache_misses),
+        },
         "usage": {
             "by_stage": by_stage,
             "total_calls": sum(s["calls"] for s in by_stage),

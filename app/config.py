@@ -64,6 +64,12 @@ class Settings(BaseSettings):
     # 留空表示不过滤（全库检索），此时不同地区的规范会互相干扰，需要靠冲突提示兜底。
     retrieval_scopes: str = "通用,一般地区"
 
+    # ---- 问答缓存（Redis）----
+    cache_enabled: bool = True
+    cache_ttl_s: int = 7 * 24 * 3600
+    # 命名空间：同一台 Redis 可能被多个项目共用，缓存键必须隔离
+    cache_namespace: str = "spec-agent"
+
     # 成本核算单价（元 / 千 token）。按需改成实际合同价。
     llm_price_input_per_1k: float = 0.002
     llm_price_output_per_1k: float = 0.008
