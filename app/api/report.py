@@ -18,7 +18,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.obs import metrics
-from app.report_export import build_markdown, build_xlsx
+from app.report_export import build_docx
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -44,7 +44,7 @@ class ApproveRequest(BaseModel):
 class ExportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     thread_id: str = Field(min_length=4, max_length=64)
-    format: Literal["xlsx", "md"] = "xlsx"
+    format: Literal["docx"] = "docx"
 
 async def _snapshot(graph, config) -> tuple[dict, dict | None]:
     """读取当前状态 + 是否被 interrupt 挂起。
@@ -171,14 +171,9 @@ async def export_report(body: ExportRequest, request: Request):
         return JSONResponse(status_code=404, content={"code": "REPORT_NOT_FOUND",
                                                       "message": "该报告不存在或尚未生成草稿"})
 
-    if body.format == "md":
-        content = build_markdown(values)
-        media_type = "text/markdown; charset=utf-8"
-        extension = "md"
-    else:
-        content = build_xlsx(values)
-        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        extension = "xlsx"
+    content = build_docx(values)
+    media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    extension = "docx"
 
     filename = quote(f"质量月报-{body.thread_id[-8:]}.{extension}")
     _count("exported")

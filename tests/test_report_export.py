@@ -1,11 +1,29 @@
 """月报导出测试：只测格式化逻辑，不依赖图和数据库。"""
 from __future__ import annotations
 
-from app.report_export import build_markdown, build_xlsx
+import io
+
+from docx import Document
+
+from app.report_export import build_docx
+
+DRAFT = """# 2026 年 11 月混凝土质量月报
+
+### 一、施工进度
+本月完成浇筑 **19 仓**，累计方量 10217.9m³。
+
+### 二、质量验收评定
+| 项目 | 数值 |
+| --- | --- |
+| 单元工程总数 | 4 个 |
+| 优良率 | 100.0% |
+
+评定依据主控项目要求。
+"""
 
 VALUES = {
     "status": "ok",
-    "draft": "# 2026 年 11 月混凝土质量月报\n\n### 一、施工进度\n本月完成浇筑 19 仓。",
+    "draft": DRAFT,
     "facts": [
         {"label": "浇筑仓次", "value": 19, "unit": "仓"},
         {"label": "累计方量", "value": 10217.9, "unit": "m³"},
@@ -24,31 +42,54 @@ VALUES = {
 }
 
 
-def test_markdown_contains_draft_and_appendix() -> None:
-    text = build_markdown(VALUES).decode("utf-8")
+def _document(values: dict) -> Document:
+    return Document(io.BytesIO(build_docx(values)))
+
+
+def test_docx_is_a_zip() -> None:
+    assert build_docx(VALUES)[:2] == b"PK"
+
+
+def test_no_system_meta_in_document() -> None:
+    """交付件里不应出现"生成时间/状态/数字校验"这类系统信息。"""
+    text = "\n".join(p.text for p in _document(VALUES).paragraphs)
+    for banned in ("生成时间", "状态：", "数据事实：", "数字校验", "核对数字数"):
+        assert banned not in text
+
+
+def test_body_content_and_markdown_cleaned() -> None:
+    text = "\n".join(p.text for p in _document(VALUES).paragraphs)
+    assert "一、施工进度" in text
     assert "本月完成浇筑 19 仓" in text
-    assert "附录 A：数据事实" in text
-    assert "浇筑仓次" in text
-    assert "《水工混凝土温控施工规范》7.1.5～7.1.6" in text
-    assert "里表温差" in text
+    assert "**" not in text
 
 
-def test_markdown_handles_empty_values() -> None:
-    text = build_markdown({}).decode("utf-8")
-    assert "月报草稿（空）" in text
+def test_markdown_table_becomes_word_table() -> None:
+    document = _document(VALUES)
+    # 第一张表来自正文草稿，第二张是附录 A 的数据事实
+    assert len(document.tables) >= 2
+
+    body_table = document.tables[0]
+    assert body_table.rows[0].cells[0].text == "项目"
+    assert body_table.rows[0].cells[1].text == "数值"
+    assert body_table.rows[1].cells[0].text == "单元工程总数"
+    assert body_table.rows[2].cells[1].text == "100.0%"
+
+    # 表格的分隔行（|---|---|）不能留在正文里
+    text = "\n".join(p.text for p in document.paragraphs)
+    assert "|---" not in text
+
+
+def test_appendix_sections_present() -> None:
+    text = "\n".join(p.text for p in _document(VALUES).paragraphs)
+    assert "附录 A  数据事实" in text
+    assert "附录 B  引用条文" in text
+    assert "附录 C  规范差异提示" in text
+
+
+def test_handles_empty_values() -> None:
+    document = _document({})
+    text = "\n".join(p.text for p in document.paragraphs)
+    assert "混凝土质量月报" in text
     assert "（本期无工具数据）" in text
-
-
-def test_xlsx_is_a_zip_with_expected_sheets() -> None:
-    content = build_xlsx(VALUES)
-    # xlsx 本质是 zip，前两个字节是 PK
-    assert content[:2] == b"PK"
-
-    import io
-
-    from openpyxl import load_workbook
-
-    workbook = load_workbook(io.BytesIO(content))
-    assert workbook.sheetnames == ["概览", "数据事实", "引用条文", "冲突提示", "报告正文"]
-    assert workbook["数据事实"]["A2"].value == "浇筑仓次"
-    assert workbook["引用条文"]["C2"].value == "7.1.5～7.1.6"
+    assert "（无引用）" in text

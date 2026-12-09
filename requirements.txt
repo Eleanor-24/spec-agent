@@ -31,4 +31,3 @@ python-docx==1.1.2
 # ---- 观测（M4 启用，先装上）----
 prometheus-client==0.21.1
 structlog==24.4.0
-openpyxl==3.1.5
