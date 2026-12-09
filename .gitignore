@@ -29,5 +29,3 @@ qa*.json
 r_out.json
 srv.*.log
 
-# 本地文档，不提交
-docs/
