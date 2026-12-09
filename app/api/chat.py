@@ -151,7 +151,9 @@ async def chat(body: ChatRequest, request: Request):
     cache = get_cache()
     cache_key: str | None = None
     if cache is not None and not history:
-        version = await cache.corpus_version(get_pool())
+        # 版本里同时带上语料版本和应用版本：
+        # 只带语料版本时，改了提示词/校验逻辑后旧缓存仍会命中，用户会看到"旧格式"的回答。
+        version = f"{await cache.corpus_version(get_pool())}-{settings.app_version}"
         cache_key = build_key(settings.cache_namespace, question,
                               settings.scope_list, settings.top_k, version)
         cached = await cache.get(cache_key)
