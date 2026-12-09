@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import logging
 import uuid
+from typing import Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.obs import metrics
+from app.report_export import build_markdown, build_xlsx
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -37,6 +40,11 @@ class ApproveRequest(BaseModel):
     approved: bool
     comment: str = Field(default="", max_length=1000)
 
+
+class ExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    thread_id: str = Field(min_length=4, max_length=64)
+    format: Literal["xlsx", "md"] = "xlsx"
 
 async def _snapshot(graph, config) -> tuple[dict, dict | None]:
     """读取当前状态 + 是否被 interrupt 挂起。
@@ -148,6 +156,37 @@ async def approve_report(body: ApproveRequest, request: Request):
     _count(body_out.get("status", "ok"))
     return body_out
 
+
+@router.post("/api/report/export")
+async def export_report(body: ExportRequest, request: Request):
+    """把一份月报导出成文件（xlsx 或 md）。导出的是图状态快照，不重新生成。"""
+    services = request.app.state.services
+    graph = getattr(services, "report_graph", None)
+    if graph is None:
+        return JSONResponse(status_code=503, content={"code": "REPORT_UNAVAILABLE"})
+
+    snapshot = await graph.aget_state({"configurable": {"thread_id": body.thread_id}})
+    values = dict(snapshot.values or {})
+    if not values.get("draft"):
+        return JSONResponse(status_code=404, content={"code": "REPORT_NOT_FOUND",
+                                                      "message": "该报告不存在或尚未生成草稿"})
+
+    if body.format == "md":
+        content = build_markdown(values)
+        media_type = "text/markdown; charset=utf-8"
+        extension = "md"
+    else:
+        content = build_xlsx(values)
+        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        extension = "xlsx"
+
+    filename = quote(f"质量月报-{body.thread_id[-8:]}.{extension}")
+    _count("exported")
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
+    )
 
 @router.get("/api/report/{thread_id}")
 async def report_detail(thread_id: str, request: Request):

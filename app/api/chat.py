@@ -33,7 +33,9 @@ router = APIRouter()
 class ChatMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: str = Field(pattern="^(user|assistant)$")
-    content: str = Field(min_length=1, max_length=8000)
+    # 允许空 content：前端某次请求失败时会残留一条空的 assistant 气泡，
+    # 直接发上来是常见客户端行为，这里不报 422，而是丢弃空消息。
+    content: str = Field(max_length=8000)
 
 
 class ChatRequest(BaseModel):
@@ -101,18 +103,21 @@ async def chat(body: ChatRequest, request: Request):
     services = request.app.state.services
     settings = services.settings
 
-    if len(body.messages) > settings.max_messages:
+    # 丢弃空消息（含空白字符）
+    messages = [m for m in body.messages if m.content.strip()]
+
+    if len(messages) > settings.max_messages:
         return JSONResponse(status_code=413, content={"code": "TOO_MANY_MESSAGES"})
 
     last_user = -1
-    for index, message in enumerate(body.messages):
-        if message.role == "user" and message.content.strip():
+    for index, message in enumerate(messages):
+        if message.role == "user":
             last_user = index
     if last_user < 0:
         return JSONResponse(status_code=400, content={"code": "NO_USER_MESSAGE",
                                                       "message": "缺少用户消息"})
 
-    question = body.messages[last_user].content.strip()
+    question = messages[last_user].content.strip()
     if len(question) > settings.max_question_chars:
         return JSONResponse(status_code=413, content={"code": "QUESTION_TOO_LONG"})
 
