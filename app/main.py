@@ -16,6 +16,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
@@ -149,10 +150,22 @@ def create_app() -> FastAPI:
     app.include_router(metrics_api.router)
     app.include_router(stats_api.router)
 
-    # 内置演示页：单文件、无需构建，方便 clone 后直接看效果
+    # 前端是 Vite 构建的 Vue 3 应用：优先挂 dist。
+    # 未构建时明确返回 503，避免把 Vite 源码当静态页发出去（浏览器会拿到裸 TS）。
     web_dir = Path(__file__).resolve().parents[1] / "web"
-    if web_dir.exists():
-        app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
+    dist_dir = web_dir / "dist"
+    if (dist_dir / "index.html").exists():
+        app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="web")
+    else:
+        @app.get("/", include_in_schema=False)
+        async def frontend_not_built():
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "code": "WEB_NOT_BUILT",
+                    "message": "前端尚未构建，请在 web/ 目录执行 npm install && npm run build",
+                },
+            )
     return app
 
 

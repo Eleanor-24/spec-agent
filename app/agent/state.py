@@ -15,6 +15,7 @@ class AgentState(TypedDict, total=False):
     question: str
     history: list[dict]          # [{role, content}]
     trace_id: str
+    role: str                    # 角色白名单：default | engineer | auditor | concise
 
     # 规划结果
     task_type: str               # qa | chat
@@ -32,6 +33,7 @@ class AgentState(TypedDict, total=False):
     verify_result: dict          # {status, checked, issues}
     tool_facts: list[dict]       # 工具返回的事实（数字溯源的来源之一）
     tool_text: str               # 工具返回的原始文本（含日期等，也属于"有来源"）
+    tool_summaries: list[str]    # 工具摘要（可直接展示的安全文本，降级时兜底用）
 
     # 终态
     status: str                  # ok | degraded | error

@@ -30,9 +30,9 @@ _VERSION_TTL_S = 60.0
 
 
 def build_key(namespace: str, question: str, scopes: list[str], top_k: int,
-              version: str) -> str:
-    """缓存键：问题 + 适用范围 + top_k + 语料版本，缺一个都会串味。"""
-    raw = "|".join([question.strip(), ",".join(sorted(scopes)), str(top_k), version])
+              version: str, role: str = "") -> str:
+    """缓存键：问题 + 适用范围 + top_k + 语料版本 + 角色，缺一个都会串味。"""
+    raw = "|".join([question.strip(), ",".join(sorted(scopes)), str(top_k), version, role])
     digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
     return f"{namespace}:qa:{digest}"
 
@@ -78,17 +78,21 @@ class AnswerCache:
     # ---------- 语料版本 ----------
 
     async def corpus_version(self, pool) -> str:
-        """语料版本 = 文档数与最大 id。灌库后自然变化，缓存自动失效。"""
+        """语料版本 = 文档数 + 最近灌库时间。灌库后变化，旧键自然失效。
+
+        documents 的主键是 doc_code，没有自增 id；ingested_at 在每次
+        ON CONFLICT 更新时都会被 now() 刷新，所以用它做版本信号。
+        """
         now = time.time()
         if now - self._version_at < _VERSION_TTL_S:
             return self._version
         try:
             async with pool.connection() as conn:
                 cur = await conn.execute(
-                    "SELECT count(*), COALESCE(max(id), 0) FROM documents"
+                    "SELECT count(*), max(ingested_at) FROM documents"
                 )
-                count, max_id = await cur.fetchone()
-            self._version = f"{count}-{max_id}"
+                count, latest = await cur.fetchone()
+            self._version = f"{count}-{latest.isoformat() if latest else 0}"
         except Exception:  # noqa: BLE001
             self._version = "unknown"
         self._version_at = now

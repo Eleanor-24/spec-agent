@@ -15,12 +15,52 @@ from __future__ import annotations
 
 import io
 import re
+from datetime import date
 
 from docx import Document
 from docx.oxml.ns import qn
 from docx.shared import Pt
 
 _TABLE_SEP_RE = re.compile(r"^\s*\|[\s:\-|]+\|\s*$")
+
+# 导出文件名：内部线程号对现场没有意义，用「谁-哪一期-什么文件」三段
+_DAM_RE = re.compile(r"(\d+)\s*号?\s*坝段")
+_PERIOD_RE = re.compile(r"(\d{4})\s*[年\-/.]\s*(\d{1,2})\s*月?")
+_KINDS = (("月报", "混凝土质量月报"), ("周报", "混凝土质量周报"),
+          ("日报", "混凝土质量日报"))
+_ILLEGAL_FILENAME = re.compile(r'[\\/:*?"<>|\s]+')
+
+
+def build_export_filename(question: str, export_date: date | None = None) -> str:
+    """生成导出文件名的主干（不含扩展名）。
+
+    约定：`坝段-期间-文档类型`，例如「3号坝段-2026年11月-混凝土质量月报」。
+    现场归档要求文件名自解释（谁、哪一期、什么文件）；解析不到的部分直接省略，
+    不拿线程号之类的内部标识充数。期间缺失时用导出当月兜底。
+    """
+    text = (question or "").strip()
+
+    block = ""
+    match = _DAM_RE.search(text)
+    if match:
+        block = f"{match.group(1)}号坝段"
+
+    period = ""
+    match = _PERIOD_RE.search(text)
+    if match:
+        period = f"{int(match.group(1))}年{int(match.group(2))}月"
+    else:
+        today = export_date or date.today()
+        period = f"{today.year}年{today.month}月"
+
+    kind = "混凝土质量报告"
+    for key, label in _KINDS:
+        if key in text:
+            kind = label
+            break
+
+    stem = "-".join(part for part in (block, period, kind) if part)
+    return _ILLEGAL_FILENAME.sub("", stem)[:80]
 
 
 def _strip_markdown(text: str) -> str:

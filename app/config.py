@@ -24,7 +24,7 @@ class Settings(BaseSettings):
 
     # ---- 运行环境 ----
     app_env: str = "development"
-    app_version: str = "0.1.0"
+    app_version: str = "0.1.6"
     log_level: str = "INFO"
 
     # ---- 对话模型 ----

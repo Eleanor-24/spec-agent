@@ -60,10 +60,15 @@ async def query_pour_progress(args: dict, ctx: ToolContext) -> dict:
         {"label": "累计浇筑方量", "value": round(volume, 1), "unit": "m³"},
         {"label": "最高浇筑高程", "value": round(float(max_el), 2), "unit": "m"},
     ]
-    summary = (
-        f"共 {int(count)} 仓，累计浇筑 {volume:.1f}m³，"
-        f"浇筑日期 {first_day}～{last_day}，最高高程 {float(max_el):.2f}m。"
-    )
+    if int(count) == 0:
+        # 空结果不能拼成「浇筑日期 None～None」：降级兜底会把摘要原样展示给用户，
+        # None 看起来像系统坏了，而且 0.00m 这种占位值也会被当成真实数据
+        summary = "未查询到符合条件的浇筑记录。"
+    else:
+        summary = (
+            f"共 {int(count)} 仓，累计浇筑 {volume:.1f}m³，"
+            f"浇筑日期 {first_day}～{last_day}，最高高程 {float(max_el):.2f}m。"
+        )
     return {"summary": summary, "facts": facts,
             "records": [{"仓次": int(count), "方量m³": round(volume, 1)}]}
 
@@ -271,13 +276,24 @@ async def scan_quality_warnings(args: dict, ctx: ToolContext) -> dict:
     severe = sum(1 for w in warnings if w["级别"] == "严重")
     watch = sum(1 for w in warnings if w["级别"] == "关注")
     tips = sum(1 for w in warnings if w["级别"] == "提示")
+    shown = warnings[:20]
     facts = [
         {"label": "预警总数", "value": len(warnings), "unit": "项"},
         {"label": "严重预警", "value": severe, "unit": "项"},
         {"label": "关注预警", "value": watch, "unit": "项"},
         {"label": "提示预警", "value": tips, "unit": "项"},
-        {"label": "明细返回条数", "value": len(warnings[:20]), "unit": "条"},
+        {"label": "明细返回条数", "value": len(shown), "unit": "条"},
+        # 由工具算好而不是让模型做减法：模型会写「另有 19 项未展示」，
+        # 自己算出来的数字过不了溯源，整段被降级
+        {"label": "未展示预警", "value": len(warnings) - len(shown), "unit": "项"},
     ]
+    # 明细里的分级条数也由工具算好：模型会写「已展示 14 条严重」，
+    # 这个 14 是它数出来的，工具没返回过，同样会被判成编造
+    for level, label in (("严重", "已展示严重预警"), ("关注", "已展示关注预警"),
+                         ("提示", "已展示提示预警")):
+        facts.append({"label": label,
+                      "value": sum(1 for w in shown if w["级别"] == level),
+                      "unit": "项"})
     summary = (f"质量预警扫描完成：共 {len(warnings)} 项"
                f"（严重 {severe}、关注 {watch}），覆盖试块强度、里表温差、优良率三个维度。")
     return {"summary": summary, "facts": facts, "records": warnings[:20]}

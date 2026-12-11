@@ -29,3 +29,10 @@ qa*.json
 r_out.json
 srv.*.log
 
+# 前端构建产物
+web/node_modules/
+web/dist/
+
+# 本地文档，不提交
+docs/
+

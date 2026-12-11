@@ -2,7 +2,7 @@
 services:
   db:
     image: pgvector/pgvector:pg16
-    container_name: hydro-db
+    container_name: spec-agent-db
     environment:
       POSTGRES_USER: hydro
       POSTGRES_PASSWORD: hydro_dev_pwd
@@ -20,7 +20,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: hydro-redis
+    container_name: spec-agent-redis
     command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6380:6379"
@@ -35,7 +35,7 @@ services:
 
   app:
     build: .
-    container_name: hydro-app
+    container_name: spec-agent-app
     env_file: .env
     environment:
       # 容器内网络用服务名，覆盖 .env 里的 127.0.0.1
@@ -53,7 +53,7 @@ services:
 
   prometheus:
     image: prom/prometheus:v2.55.1
-    container_name: hydro-prom
+    container_name: spec-agent-prom
     volumes:
       - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - promdata:/prometheus

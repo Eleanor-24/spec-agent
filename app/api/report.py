@@ -18,7 +18,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.obs import metrics
-from app.report_export import build_docx
+from app.report_export import build_docx, build_export_filename
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -159,7 +159,7 @@ async def approve_report(body: ApproveRequest, request: Request):
 
 @router.post("/api/report/export")
 async def export_report(body: ExportRequest, request: Request):
-    """把一份月报导出成文件（xlsx 或 md）。导出的是图状态快照，不重新生成。"""
+    """把一份月报导出成 Word。导出的是图状态快照，不重新生成。"""
     services = request.app.state.services
     graph = getattr(services, "report_graph", None)
     if graph is None:
@@ -175,7 +175,7 @@ async def export_report(body: ExportRequest, request: Request):
     media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     extension = "docx"
 
-    filename = quote(f"质量月报-{body.thread_id[-8:]}.{extension}")
+    filename = quote(f"{build_export_filename(values.get('question', ''))}.{extension}")
     _count("exported")
     return Response(
         content=content,

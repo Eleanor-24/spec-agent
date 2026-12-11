@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import io
+from datetime import date
 
 from docx import Document
 
-from app.report_export import build_docx
+from app.report_export import build_docx, build_export_filename
 
 DRAFT = """# 2026 年 11 月混凝土质量月报
 
@@ -93,3 +94,25 @@ def test_handles_empty_values() -> None:
     assert "混凝土质量月报" in text
     assert "（本期无工具数据）" in text
     assert "（无引用）" in text
+
+
+def test_filename_has_block_period_and_kind() -> None:
+    """文件名自解释：谁（坝段）-哪一期-什么文件。"""
+    assert (build_export_filename("生成2026年11月3号坝段混凝土质量月报")
+            == "3号坝段-2026年11月-混凝土质量月报")
+
+
+def test_filename_accepts_dash_year_month_and_week_report() -> None:
+    assert (build_export_filename("2026-11 5号坝段质量周报")
+            == "5号坝段-2026年11月-混凝土质量周报")
+
+
+def test_filename_falls_back_to_export_month() -> None:
+    assert (build_export_filename("生成月报", date(2026, 12, 12))
+            == "2026年12月-混凝土质量月报")
+
+
+def test_filename_has_no_path_or_space_characters() -> None:
+    name = build_export_filename('生成 2026/11 3 号坝段<质量>月报')
+    assert not any(ch in name for ch in '\\/:*?"<>| ')
+    assert name == "3号坝段-2026年11月-混凝土质量月报"

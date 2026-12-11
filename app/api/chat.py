@@ -41,6 +41,9 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     messages: list[ChatMessage]
+    # 角色是风格软边界，白名单由接口层守住，未知值直接 422，不进提示词
+    role: str = Field(default="default",
+                      pattern="^(default|engineer|auditor|concise)$")
 
 
 def sse(data: dict) -> str:
@@ -85,6 +88,13 @@ def _cached_stream(hit: dict, trace_id: str, settings):
                 yield sse({"type": "citation", "items": hit["citations"]})
             if hit.get("conflicts"):
                 yield sse({"type": "conflict", "items": hit["conflicts"]})
+            for tool in hit.get("tools") or []:
+                yield sse({"type": "tool_call", "tool": tool.get("name", ""),
+                           "args": tool.get("args") or {}})
+                if tool.get("summary"):
+                    yield sse({"type": "tool_result", "tool": tool.get("name", ""),
+                               "summary": tool.get("summary", ""),
+                               "ok": tool.get("ok", True)})
             yield sse({"type": "token", "text": hit.get("answer", ""), "cached": True})
             yield sse({"type": "verify", **verify})
             yield sse({"type": "done", "status": "ok", "trace_id": trace_id,
@@ -107,7 +117,11 @@ async def chat(body: ChatRequest, request: Request):
     messages = [m for m in body.messages if m.content.strip()]
 
     if len(messages) > settings.max_messages:
-        return JSONResponse(status_code=413, content={"code": "TOO_MANY_MESSAGES"})
+        return JSONResponse(status_code=413, content={
+            "code": "TOO_MANY_MESSAGES",
+            "message": f"对话轮次过多（{len(messages)} 条，上限 {settings.max_messages}），"
+                       "请清理历史或新开会话",
+        })
 
     last_user = -1
     for index, message in enumerate(messages):
@@ -119,7 +133,10 @@ async def chat(body: ChatRequest, request: Request):
 
     question = messages[last_user].content.strip()
     if len(question) > settings.max_question_chars:
-        return JSONResponse(status_code=413, content={"code": "QUESTION_TOO_LONG"})
+        return JSONResponse(status_code=413, content={
+            "code": "QUESTION_TOO_LONG",
+            "message": f"问题过长（上限 {settings.max_question_chars} 字）",
+        })
 
     history = [
         {"role": m.role, "content": m.content.strip()[:400]}
@@ -160,7 +177,7 @@ async def chat(body: ChatRequest, request: Request):
         # 只带语料版本时，改了提示词/校验逻辑后旧缓存仍会命中，用户会看到"旧格式"的回答。
         version = f"{await cache.corpus_version(get_pool())}-{settings.app_version}"
         cache_key = build_key(settings.cache_namespace, question,
-                              settings.scope_list, settings.top_k, version)
+                              settings.scope_list, settings.top_k, version, body.role)
         cached = await cache.get(cache_key)
         if cached:
             metrics.CACHE_HITS.inc()
@@ -183,6 +200,7 @@ async def chat(body: ChatRequest, request: Request):
         answer_parts: list[str] = []
         citations_seen: list[dict] = []
         conflicts_seen: list[dict] = []
+        tools_seen: list[dict] = []
         topic_seen = ""
 
         async def emit(event: dict) -> None:
@@ -201,6 +219,7 @@ async def chat(body: ChatRequest, request: Request):
                             "question": question,
                             "history": history,
                             "trace_id": trace_id,
+                            "role": body.role,
                             "citations": [],
                             "degraded_reasons": [],
                         }
@@ -257,6 +276,17 @@ async def chat(body: ChatRequest, request: Request):
                     citations_seen = item.get("items") or citations_seen
                 elif item.get("type") == "conflict":
                     conflicts_seen = item.get("items") or []
+                elif item.get("type") == "tool_call":
+                    tools_seen.append({"name": item.get("tool") or "",
+                                       "args": item.get("args") or {},
+                                       "summary": "", "ok": None})
+                elif item.get("type") == "tool_result":
+                    # 结果事件紧跟对应的调用事件，从后往前找第一个还没填摘要的
+                    for entry in reversed(tools_seen):
+                        if entry["name"] == (item.get("tool") or "") and not entry["summary"]:
+                            entry["summary"] = item.get("summary") or ""
+                            entry["ok"] = item.get("ok")
+                            break
                 yield sse(item)
         finally:
             if not task.done():
@@ -284,6 +314,9 @@ async def chat(body: ChatRequest, request: Request):
                     "answer": "".join(answer_parts),
                     "citations": citations_seen[:8],
                     "conflicts": conflicts_seen,
+                    # 工具调用一起存：只回放正文的话，同一问题第二次问，
+                    # 气泡上的工具卡片就消失了——同一会话里一会儿有一会儿没有
+                    "tools": tools_seen,
                     "verify": final_verify,
                     "task_type": task_type,
                     "topic": topic_seen,

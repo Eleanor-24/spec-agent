@@ -22,6 +22,7 @@ from app.agent import nodes
 from app.agent.prompts import (
     CHAT_SYSTEM,
     PLANNER_PROMPT,
+    apply_role,
     build_data_messages,
     build_qa_messages,
 )
@@ -36,8 +37,12 @@ logger = logging.getLogger(__name__)
 
 Emit = Callable[[dict], Awaitable[None]]
 CHUNK_CHARS = 60
+# 单次工具结果回喂模型的长度上限。溯源池用的也是这个长度——
+# 两者必须一致，否则"模型看到但池子里没有"的数字会被误判成编造。
+TOOL_RESULT_CHARS = 4000
 
 DEGRADED_NOTE = "【安全降级】模型输出未通过数字溯源校验，以下仅展示本轮检索到的条文原文。\n"
+DEGRADED_DATA_NOTE = "【安全降级】模型输出未通过数字溯源校验，以下仅展示本轮工具返回的数据。\n"
 
 
 @dataclass
@@ -104,7 +109,11 @@ def build_graph(deps: Deps):
             await deps.emit({"type": "node", "node": "retrieve",
                              "status": "error", "detail": str(exc)[:200]})
         citations = nodes.to_citation_list(results[: settings.top_k])
-        await deps.emit({"type": "citation", "items": citations})
+        # data 分支也检索（为了给"是否达标"提供条文依据），但前端不展示这些引用：
+        # 数据问题里检索到的条文多半与所问指标无关，挂一排引用卡片只是噪音。
+        # 模型真在回答里引用了条文时，出处会写在正文里。
+        if state.get("task_type") != "data":
+            await deps.emit({"type": "citation", "items": citations})
 
         # 跨规范冲突：同一指标在不同规范里取值不同时，必须显式提示，不能默默挑一个
         from app.knowledge.conflicts import detect_conflicts
@@ -112,7 +121,7 @@ def build_graph(deps: Deps):
         conflicts = detect_conflicts(nodes.to_citation_list(results))
         for conflict in conflicts:
             metrics.CONFLICTS.labels(metric=conflict["metric"]).inc()
-        if conflicts:
+        if conflicts and state.get("task_type") != "data":
             await deps.emit({"type": "conflict", "items": conflicts})
 
         await deps.emit({"type": "node", "node": "retrieve", "status": "done"})
@@ -123,7 +132,7 @@ def build_graph(deps: Deps):
         await deps.emit({"type": "node", "node": "answer", "status": "start"})
         messages = build_qa_messages(
             state["question"], state.get("citations", []), state.get("history", []),
-            state.get("conflicts"),
+            state.get("conflicts"), state.get("role"),
         )
         buffer: list[str] = []
         strict = settings.strict_output_validation
@@ -156,7 +165,7 @@ def build_graph(deps: Deps):
     async def chat_node(state: AgentState) -> dict:
         await deps.emit({"type": "node", "node": "chat", "status": "start"})
         messages = [
-            {"role": "system", "content": CHAT_SYSTEM},
+            {"role": "system", "content": apply_role(CHAT_SYSTEM, state.get("role"))},
             *[
                 {"role": m.get("role", "user"), "content": str(m.get("content", ""))[:500]}
                 for m in (state.get("history") or [])[-4:]
@@ -179,12 +188,14 @@ def build_graph(deps: Deps):
     # ---------------- data（Function Calling 工具调用）----------------
     async def data_node(state: AgentState) -> dict:
         await deps.emit({"type": "node", "node": "data", "status": "start"})
-        messages = build_data_messages(state["question"], state.get("history", []))
+        messages = build_data_messages(state["question"], state.get("history", []),
+                                       state.get("role"), state.get("citations"))
         schemas = deps.registry.schemas_for_llm()
         ctx = ToolContext(settings=settings, trace_id=state.get("trace_id", ""),
                           retriever=deps.retriever)
         facts: list[dict] = []
         texts: list[str] = []
+        summaries: list[str] = []
         answer = ""
         max_rounds = 3
 
@@ -201,7 +212,12 @@ def build_graph(deps: Deps):
             if not result.tool_calls:
                 answer = result.content
                 break
-            # 把 assistant 的 tool_calls 原样回填，否则下一轮模型不知道调过什么
+            # 参数先用规则校正（没给时间范围就删掉模型自己加的起止日期），
+            # 回填给模型的也必须是校正后的参数，否则模型会以为它传的日期生效了
+            calls = [(tc, nodes.sanitize_tool_args(dict(tc.arguments or {}),
+                                                   state["question"]))
+                     for tc in result.tool_calls]
+            # 把 assistant 的 tool_calls 回填，否则下一轮模型不知道调过什么
             messages.append({
                 "role": "assistant",
                 "content": result.content or None,
@@ -211,19 +227,21 @@ def build_graph(deps: Deps):
                         "type": "function",
                         "function": {
                             "name": tc.name,
-                            "arguments": json.dumps(tc.arguments, ensure_ascii=False),
+                            "arguments": json.dumps(args, ensure_ascii=False),
                         },
                     }
-                    for tc in result.tool_calls
+                    for tc, args in calls
                 ],
             })
 
-            for tc in result.tool_calls:
-                await deps.emit({"type": "tool_call", "tool": tc.name, "args": tc.arguments})
+            for tc, args in calls:
+                await deps.emit({"type": "tool_call", "tool": tc.name, "args": args})
                 try:
-                    tool_result = await deps.registry.execute(tc.name, tc.arguments, ctx)
+                    tool_result = await deps.registry.execute(tc.name, args, ctx)
                     summary = tool_result.get("summary", "")
                     facts.extend(tool_result.get("facts", []))
+                    if summary:
+                        summaries.append(summary)
                 except ToolError as exc:
                     # 参数错/超时/越权：把错误回喂给模型，让它自己改
                     tool_result = {"ok": False, "error": str(exc)}
@@ -234,15 +252,20 @@ def build_graph(deps: Deps):
                     "summary": summary[:200],
                     "ok": bool(tool_result.get("ok", False)),
                 })
+                payload = json.dumps(tool_result, ensure_ascii=False, default=str)
                 messages.append({
                     "role": "tool",
                     "tool_call_id": tc.id,
-                    "content": json.dumps(tool_result, ensure_ascii=False, default=str)[:4000],
+                    "content": payload[:TOOL_RESULT_CHARS],
                 })
                 texts.append(summary)
-                texts.append(
-                    json.dumps(tool_result, ensure_ascii=False, default=str)[:2000]
-                )
+                # 溯源池必须和模型看到的内容一模一样：原先这里是 2000、上面是 4000，
+                # 记录一多（比如预警扫描返回 20 条明细），模型引用了 2000 之后的内容
+                # 就会被判成编造——工具明明返回过这个数字。
+                texts.append(payload[:TOOL_RESULT_CHARS])
+                # 本次实际执行的查询参数也算"有出处"：模型会写「我按 2026-01-01 至
+                # 2026-01-31 查询」，这些数字是系统真正执行过的，不该判成编造
+                texts.append(json.dumps(args, ensure_ascii=False))
         else:
             answer = "（工具调用轮次已达上限，请缩小问题范围后重试）"
 
@@ -253,7 +276,7 @@ def build_graph(deps: Deps):
             await _emit_text(deps, answer)
         await deps.emit({"type": "node", "node": "data", "status": "done"})
         return {"final_answer": answer, "tool_facts": facts,
-                "tool_text": "\n".join(texts)}
+                "tool_text": "\n".join(texts), "tool_summaries": summaries}
 
     # ---------------- verify（数字溯源闸门）----------------
     async def verify_node(state: AgentState) -> dict:
@@ -269,6 +292,7 @@ def build_graph(deps: Deps):
         pool = nodes.number_pool(
             citations, state["question"], state.get("tool_facts"),
             state.get("tool_text", ""), state.get("conflicts"),
+            state.get("history"),
         )
         issues = nodes.collect_issues(answer, pool)
         checked = len(set(nodes.NUMBER_RE.findall(answer)))
@@ -278,9 +302,19 @@ def build_graph(deps: Deps):
         degraded = state.get("degraded_reasons", [])
 
         if issues and settings.strict_output_validation:
-            # 草稿还没外发（answer 节点在 strict 模式下只缓存不发送），
-            # 所以可以安全地整段替换成"可核验的条文原文"，绝不让无来源数字流出去。
-            base = nodes.build_fallback_text(citations, DEGRADED_NOTE)
+            # 草稿还没外发（answer 节点在 strict 模式下只留在内存不发送），
+            # 所以可以安全地整段替换成"可核验的原文"，绝不让无来源数字流出去。
+            summaries = state.get("tool_summaries") or []
+            if state.get("task_type") == "data" and summaries:
+                # 数据问题用户要的是数据，降级时退回工具摘要（数据库算出来的原文），
+                # 而不是条文——条文答不了"这个坝段浇了多少方"
+                base = nodes.build_tool_fallback_text(summaries, DEGRADED_DATA_NOTE)
+            elif citations:
+                base = nodes.build_fallback_text(citations, DEGRADED_NOTE)
+            elif state.get("task_type") == "data":
+                base = nodes.build_tool_fallback_text([], DEGRADED_DATA_NOTE)
+            else:
+                base = nodes.build_fallback_text([], DEGRADED_NOTE)
             action = "replaced"
             degraded = [*degraded, "verification_failed"]
 
@@ -311,8 +345,16 @@ def build_graph(deps: Deps):
         }
 
     def route(state: AgentState) -> str:
-        task = state.get("task_type")
-        return task if task in ("qa", "data", "chat") else "qa"
+        """plan 之后：只有闲聊短路，其余都要检索。
+
+        数据分支也要检索：模型看到 69.4% 会自然地判断"是否达标"，
+        没有条文它就自己补一个 70%/90%——那个数字必然过不了溯源、整段降级。
+        把条文一起给它，判定才有出处（条文不能当实测数据用，见 DATA_SYSTEM）。
+        """
+        return "chat" if state.get("task_type") == "chat" else "retrieve"
+
+    def route_after_retrieve(state: AgentState) -> str:
+        return "data" if state.get("task_type") == "data" else "answer"
 
     graph = StateGraph(AgentState)
     graph.add_node("plan", plan_node)
@@ -324,9 +366,11 @@ def build_graph(deps: Deps):
 
     graph.add_edge(START, "plan")
     graph.add_conditional_edges(
-        "plan", route, {"qa": "retrieve", "data": "data", "chat": "chat"}
+        "plan", route, {"retrieve": "retrieve", "chat": "chat"}
     )
-    graph.add_edge("retrieve", "answer")
+    graph.add_conditional_edges(
+        "retrieve", route_after_retrieve, {"answer": "answer", "data": "data"}
+    )
     graph.add_edge("answer", "verify")
     graph.add_edge("data", "verify")
     graph.add_edge("verify", END)
