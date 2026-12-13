@@ -58,6 +58,14 @@ VERIFY_RESULT = Counter(
 )
 CONFLICTS = Counter("agent_conflicts_total", "跨规范冲突检出数", ["metric"])
 
+# ---- 重排 ----
+RERANK_TOTAL = Counter("agent_rerank_total", "候选池重排结果", ["status"])
+RERANK_LATENCY = Histogram(
+    "agent_rerank_latency_seconds", "重排耗时",
+    buckets=(0.01, 0.05, 0.1, 0.3, 0.5, 1, 2, 5),
+)
+RERANK_TOKENS = Counter("agent_rerank_tokens_total", "重排消耗的输入 token")
+
 # ---- 缓存 ----
 CACHE_HITS = Counter("agent_cache_hits_total", "问答缓存命中次数")
 CACHE_MISSES = Counter("agent_cache_misses_total", "问答缓存未命中次数")

@@ -109,7 +109,10 @@ header p { margin: 6px 0 0; font-size: 13px; }
 .msg.user .bubble { background: linear-gradient(135deg, #4f46e5, #2563eb); color: #fff;
   border-bottom-right-radius: 5px; }
 .msg.assistant .bubble { background: var(--surface); border: 1px solid var(--line);
-  box-shadow: 0 4px 16px rgba(22,32,51,.05); border-bottom-left-radius: 5px; }
+  box-shadow: 0 4px 16px rgba(22,32,51,.05); border-bottom-left-radius: 5px;
+  /* 正文是 pre-wrap，本来会"贴着最长一行"收缩，导致不同回答宽窄不一；
+     统一拉满到 max-width，宽度只由容器决定 */
+  width: 100%; }
 .composer { background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
   padding: 10px; gap: 10px; box-shadow: 0 6px 20px rgba(22,32,51,.05); }
 .composer textarea { border: none; background: transparent; min-height: 56px; padding: 8px 10px; }

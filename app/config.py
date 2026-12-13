@@ -24,7 +24,7 @@ class Settings(BaseSettings):
 
     # ---- 运行环境 ----
     app_env: str = "development"
-    app_version: str = "0.1.6"
+    app_version: str = "0.1.7"
     log_level: str = "INFO"
 
     # ---- 对话模型 ----
@@ -63,6 +63,14 @@ class Settings(BaseSettings):
     # 检索适用范围：只召回这些 scope 的文档（逗号分隔）。
     # 留空表示不过滤（全库检索），此时不同地区的规范会互相干扰，需要靠冲突提示兜底。
     retrieval_scopes: str = "通用,一般地区"
+
+    # ---- 候选池重排（Cross-Encoder）----
+    # RRF 之后、返回 top_k 之前，用 bge-reranker 对候选池再排一次。
+    # 只重排候选池（默认 12 条），成本可控；失败自动退回 RRF 顺序。
+    rerank_enabled: bool = True
+    rerank_model: str = "BAAI/bge-reranker-v2-m3"
+    rerank_candidates: int = Field(default=12, ge=2, le=50)
+    rerank_timeout_s: float = Field(default=3.0, gt=0, le=30)
 
     # ---- 问答缓存（Redis）----
     cache_enabled: bool = True

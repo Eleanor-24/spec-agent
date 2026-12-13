@@ -25,6 +25,7 @@ import numpy as np
 from app.config import Settings
 from app.db.pool import get_pool
 from app.knowledge.bm25 import BM25Index
+from app.knowledge.rerank import Reranker
 from app.llm.client import LLMClient
 from app.obs import metrics
 
@@ -42,12 +43,25 @@ class Retrieved:
     score: float = 0.0
     vector_score: float = 0.0
     bm25_score: float = 0.0
+    rerank_score: float = 0.0
     via: list[str] = field(default_factory=list)
 
     @property
     def citation(self) -> str:
         base = f"《{self.doc_name}》{self.section_path}"
         return f"{base} › {self.item_no}条" if self.item_no else base
+
+
+def apply_rerank(results: list[Retrieved], scores: list[float] | None) -> list[Retrieved]:
+    """按重排分数排序（稳定排序：同分保持 RRF 原序）。
+
+    scores 为 None 或长度不符时原样返回——调用方据此实现 fail-open。
+    """
+    if not scores or len(scores) != len(results):
+        return results
+    for item, score in zip(results, scores):
+        item.rerank_score = score
+    return sorted(results, key=lambda item: item.rerank_score, reverse=True)
 
 
 _VECTOR_SQL = """
@@ -76,10 +90,15 @@ WHERE chunk_id = ANY(%s)
 
 
 class Retriever:
-    def __init__(self, settings: Settings, llm: LLMClient, bm25: BM25Index):
+    def __init__(self, settings: Settings, llm: LLMClient, bm25: BM25Index,
+                 reranker: "Reranker | None" = None):
         self.settings = settings
         self.llm = llm
         self.bm25 = bm25
+        # 显式注入优先（测试用 noop）；没注入就按配置自建
+        self.reranker = reranker
+        if self.reranker is None and settings.rerank_enabled:
+            self.reranker = Reranker(settings)
 
     async def _vector_search(self, query: str, k: int, scopes: list[str] | None) -> list[dict]:
         try:
@@ -195,7 +214,16 @@ class Retriever:
                 )
             )
         results.sort(key=lambda r: r.score, reverse=True)
-        results = results[:top_k]
+
+        # 重排只作用于候选池（RRF 的前 N 名），池外的保持原顺序接在后面。
+        # 候选池要比 top_k 大：冲突检测要扫 12 条，只重排前 5 条就白扫了。
+        head = results[: self.settings.rerank_candidates]
+        tail = results[self.settings.rerank_candidates :]
+        if self.reranker is not None and len(head) > 1:
+            scores = await self.reranker.score(query, [item.text for item in head])
+            head = apply_rerank(head, scores)
+
+        results = (head + tail)[:top_k]
         metrics.RETRIEVAL_LATENCY.observe(time.perf_counter() - started)
         metrics.RETRIEVAL_HITS.observe(len(results))
         return results

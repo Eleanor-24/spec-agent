@@ -85,32 +85,9 @@ curl -N -X POST http://127.0.0.1:8787/api/chat \
 | 前端 | `web/` | Vue 3 + TypeScript（Vite 构建，产物 `web/dist/`） |
 | MCP | `mcp_server/` | stdio server，复用工具注册表 |
 
-### 一条问答链路的完整生命周期
 
-以「里表温差限值是多少」为例：
 
-| 步 | 位置 | 发生了什么 |
-| --- | --- | --- |
-| 1 | `app/api/chat.py` | 校验 → 取最后一条 user 消息 → 生成 `trace_id` |
-| 2 | `app/api/chat.py` | 建立有界队列，`emit` 回调塞给编排层，主协程开始 `yield` SSE |
-| 3 | `app/agent/graph.py` `plan` | LLM 判断意图 `{task_type, topic}`，失败回落关键词启发式 |
-| 4 | `app/agent/graph.py` `retrieve` | 混合检索 top-5 条文，`emit` `citation` 事件 |
-| 5 | `app/agent/graph.py` `answer` | 条文拼进提示词流式生成；strict 模式下先缓存、校验通过才外发 |
-| 6 | `app/agent/graph.py` `verify` | 数字溯源：无来源数字整段替换为条文原文 |
-| 7 | `app/api/chat.py` | 收到 done，结束流；`status=ok` 才写缓存 |
 
-### 关键设计决策
-
-| 决策 | 理由 |
-| --- | --- |
-| **条文级切分** | 以条文号为锚点，短条区间合并、长条按句再切、表格线性化，回答能精确引用到条文 |
-| **数字溯源闸门** | 严格模式下正文先缓存、校验通过才外发，无来源数字永不流到用户面前 |
-| **跨规范冲突检测** | 抽取「指标→取值」，取值不一致时确定性提示，不让模型默默挑一个值 |
-| **入口不分、链路分** | 问答 / 数据 / 月报都在 `/api/chat` 入口做意图分流，月报重定向到审批链路 |
-| **Supervisor 用规则** | 月报流程由业务决定，让模型猜顺序只增加成本与不确定性 |
-| **裸 psycopg 而非 ORM** | 向量检索必须手写 `<=>` / `::vector`，ORM 在这里是负担 |
-| **自研迁移器** | 版本表 + 事务 + checksum，纯 SQL 与工具解耦 |
-| **缓存只存干净答案** | 只缓存单轮、`status=ok`，键带语料版本 + 应用版本，改提示词自动失效 |
 
 ---
 
@@ -146,6 +123,3 @@ python -m scripts.loadtest --concurrency 10 --duration 20   # 压测
 
 ---
 
-## License
-
-[MIT](LICENSE)

@@ -109,11 +109,9 @@ def build_graph(deps: Deps):
             await deps.emit({"type": "node", "node": "retrieve",
                              "status": "error", "detail": str(exc)[:200]})
         citations = nodes.to_citation_list(results[: settings.top_k])
-        # data 分支也检索（为了给"是否达标"提供条文依据），但前端不展示这些引用：
-        # 数据问题里检索到的条文多半与所问指标无关，挂一排引用卡片只是噪音。
-        # 模型真在回答里引用了条文时，出处会写在正文里。
-        if state.get("task_type") != "data":
-            await deps.emit({"type": "citation", "items": citations})
+        # 所有分支都发引用事件：同一套界面不能"一会儿有一会儿没有"。
+        # 数据问题检索到的条文未必都被正文引用，但"这轮有没有依据"应当一致可见。
+        await deps.emit({"type": "citation", "items": citations})
 
         # 跨规范冲突：同一指标在不同规范里取值不同时，必须显式提示，不能默默挑一个
         from app.knowledge.conflicts import detect_conflicts

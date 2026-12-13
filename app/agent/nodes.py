@@ -127,6 +127,7 @@ def to_citation_list(results) -> list[dict]:
             "scope": r.scope,
             "text": r.text[:400],
             "score": r.score,
+            "rerank_score": round(getattr(r, "rerank_score", 0.0), 4),
             "vector_score": r.vector_score,
             "bm25_score": r.bm25_score,
             "via": list(r.via),
